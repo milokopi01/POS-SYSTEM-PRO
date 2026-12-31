@@ -4,10 +4,10 @@
   <meta charset="UTF-8" />
   <script>const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbyA6Y6p5evOPQekdHsWzfoKckNEXBmxXi4BJBvG2-E-WsXprzmCxGqmWKYZrYe7jOcu/exec";</script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Universal POS 3D Pro — Jualan & Belian Stok</title>
+  <title>Universal POS 3D Pro — Jualan, Invois & LO</title>
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#38bdf8" />
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=4.0" />
 </head>
 <body>
   <!-- TOPBAR 3D BIRU CAIR -->
@@ -29,6 +29,7 @@
       <button class="nav-btn" data-view="waiterView" id="navWaiterBtn">🍽️ Pelayan (Meja)</button>
       <button class="nav-btn" data-view="kdsView" id="navKdsBtn">👨‍🍳 Dapur (KDS) <span id="kdsBadge"></span></button>
       <button class="nav-btn" id="openPurchaseNavBtn">📦 Belian Stok</button>
+      <button class="nav-btn" id="openInvoiceNavBtn">🧾 Invois & LO</button>
       <button class="nav-btn" data-view="reportView">📊 Laporan & Untung</button>
       <button class="nav-btn" id="openOwnerNavBtn">🏪 Urus Kedai</button>
       <button class="nav-btn" id="openMasterNavBtn">🔐 Master Admin</button>
@@ -197,6 +198,188 @@
     </div>
   </section>
 
+  <!-- VIEW: INVOIS, SEBUT HARGA & LO (DILINDUNGI PASSWORD OWNER) -->
+  <section id="invoiceView" class="view-section">
+    <div class="tables-header">
+      <div>
+        <h2>🧾 Invois, Sebut Harga &amp; LO</h2>
+        <small style="color:var(--muted);font-weight:600;">Dokumen korporat A4 untuk sekolah, jabatan dan pelanggan kredit. Sebut harga boleh ditukar terus jadi invois bila LO diterima.</small>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-outline" id="exportInvoiceCsvBtn">📥 Eksport Invois (CSV)</button>
+        <button class="btn btn-primary" id="newInvoiceBtn">➕ Dokumen Baharu</button>
+      </div>
+    </div>
+
+    <div class="stats-grid" id="invoiceStatsGrid"></div>
+
+    <div class="purchase-grid invoice-grid">
+      <div class="card-box">
+        <h3 id="invoiceFormTitle">➕ Buat Invois / Sebut Harga</h3>
+        <input type="hidden" id="invEditId" />
+        <div class="form-row">
+          <div class="form-group">
+            <label>Jenis Dokumen</label>
+            <select id="invDocType" class="form-control">
+              <option value="INVOIS">Invois</option>
+              <option value="SEBUT_HARGA">Sebut Harga</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>No. Dokumen</label>
+            <input type="text" id="invDocNo" class="form-control" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Tarikh Dokumen</label>
+            <input type="date" id="invDocDate" class="form-control" />
+          </div>
+          <div class="form-group">
+            <label>Tarikh Akhir Bayaran</label>
+            <input type="date" id="invDueDate" class="form-control" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Pelanggan Tersimpan</label>
+          <select id="invCustomerSelect" class="form-control"></select>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Nama Pelanggan / Sekolah / Jabatan *</label>
+            <input type="text" id="invCustomerName" class="form-control" placeholder="cth: SK Selama (K)" />
+          </div>
+          <div class="form-group">
+            <label>Nama Pegawai / Untuk Perhatian</label>
+            <input type="text" id="invContactPerson" class="form-control" placeholder="cth: Guru Besar / Kerani Kewangan" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Alamat Pelanggan</label>
+          <textarea id="invCustomerAddress" class="form-control" rows="2" placeholder="Alamat penuh untuk invois"></textarea>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>No. Telefon Pelanggan</label>
+            <input type="text" id="invCustomerPhone" class="form-control" />
+          </div>
+          <div class="form-group">
+            <label>Emel Pelanggan</label>
+            <input type="email" id="invCustomerEmail" class="form-control" />
+          </div>
+        </div>
+
+        <div class="lo-box">
+          <strong>📋 Maklumat LO (Pesanan Tempatan)</strong>
+          <div class="form-row">
+            <div class="form-group">
+              <label>No. LO</label>
+              <input type="text" id="invLoNo" class="form-control" placeholder="cth: LO/2027/001" />
+            </div>
+            <div class="form-group">
+              <label>Tarikh LO</label>
+              <input type="date" id="invLoDate" class="form-control" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label>No. Rujukan Lain (Pilihan)</label>
+            <input type="text" id="invReferenceNo" class="form-control" placeholder="cth: No. sebut harga / no. pesanan" />
+          </div>
+        </div>
+
+        <hr style="border:none;border-top:1.5px solid #e0f2fe;">
+        <div class="form-group">
+          <label>Tambah Item dari Produk POS</label>
+          <div style="display:flex;gap:8px;">
+            <select id="invProductSelect" class="form-control" style="flex:1;"></select>
+            <button class="btn btn-primary" id="addInvProductBtn" type="button">➕ Tambah</button>
+          </div>
+        </div>
+        <button class="btn btn-outline" id="addInvManualBtn" type="button">➕ Tambah Item Manual / Servis</button>
+        <div id="invItemsList" class="inv-items-list"></div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>Diskaun (RM)</label>
+            <input type="number" id="invDiscount" class="form-control" min="0" step="0.10" value="0" />
+          </div>
+          <div class="form-group">
+            <label>SST (%)</label>
+            <input type="number" id="invTaxRate" class="form-control" min="0" max="50" step="0.5" value="0" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Caj Penghantaran (RM)</label>
+            <input type="number" id="invDelivery" class="form-control" min="0" step="0.10" value="0" />
+          </div>
+          <div class="form-group">
+            <label>Status</label>
+            <select id="invStatus" class="form-control">
+              <option value="Draf">Draf</option>
+              <option value="Dihantar">Dihantar</option>
+              <option value="Belum Bayar">Belum Bayar</option>
+              <option value="Sebahagian Bayar">Sebahagian Bayar</option>
+              <option value="Sudah Bayar">Sudah Bayar</option>
+              <option value="Batal">Batal</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Catatan</label>
+          <textarea id="invNotes" class="form-control" rows="2" placeholder="cth: Bekalan untuk program sekolah"></textarea>
+        </div>
+        <div class="form-group">
+          <label>Syarat Bayaran</label>
+          <textarea id="invTerms" class="form-control" rows="2"></textarea>
+        </div>
+
+        <div class="inv-total-box">
+          <div class="sum-row"><span>Subjumlah</span><strong id="invSubtotalText">RM 0.00</strong></div>
+          <div class="sum-row"><span>SST</span><strong id="invTaxText">RM 0.00</strong></div>
+          <div class="sum-row total"><span>JUMLAH</span><span id="invGrandTotalText">RM 0.00</span></div>
+          <small id="invAmountWords" style="color:var(--muted);font-weight:700;"></small>
+        </div>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-outline" id="saveInvoiceDraftBtn" style="flex:1;">💾 Simpan Draf</button>
+          <button class="btn btn-success" id="saveInvoiceBtn" style="flex:1;">✅ Sahkan &amp; Simpan</button>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-primary" id="printInvoiceFormBtn" style="flex:1;">🖨️ Cetak A4 / PDF</button>
+          <button class="btn btn-warning" id="convertInvoiceBtn" style="flex:1;display:none;">🔁 Tukar Jadi Invois</button>
+          <button class="btn btn-outline" id="resetInvoiceBtn">Batal</button>
+        </div>
+        <small style="color:var(--muted);font-weight:600;">Stok produk hanya ditolak sekali, bila invois disahkan. Sebut harga tidak menolak stok.</small>
+      </div>
+
+      <div class="card-box">
+        <h3>📚 Senarai Invois, Sebut Harga &amp; LO</h3>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Cari</label>
+            <input type="text" id="invSearchInput" class="form-control" placeholder="No. invois / pelanggan / No. LO" />
+          </div>
+          <div class="form-group">
+            <label>Tapis Status</label>
+            <select id="invStatusFilter" class="form-control">
+              <option value="">Semua Status</option>
+              <option value="Draf">Draf</option>
+              <option value="Dihantar">Dihantar</option>
+              <option value="Belum Bayar">Belum Bayar</option>
+              <option value="Sebahagian Bayar">Sebahagian Bayar</option>
+              <option value="Sudah Bayar">Sudah Bayar</option>
+              <option value="Lewat Bayar">Lewat Bayar</option>
+              <option value="Batal">Batal</option>
+            </select>
+          </div>
+        </div>
+        <div id="invoiceList" class="invoice-list"></div>
+      </div>
+    </div>
+  </section>
+
   <!-- VIEW 5: LAPORAN GABUNGAN JUALAN, BELIAN STOK & UNTUNG -->
   <section id="reportView" class="view-section">
     <div class="tables-header">
@@ -296,6 +479,50 @@
             <input type="text" id="setReceiptFooter" class="form-control" />
           </div>
         </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>No. Pendaftaran Perniagaan (SSM)</label>
+            <input type="text" id="setRegNo" class="form-control" placeholder="cth: 202701000001 (KT0000001-A)" />
+          </div>
+          <div class="form-group">
+            <label>Emel Perniagaan</label>
+            <input type="email" id="setShopEmail" class="form-control" placeholder="cth: kedai@email.com" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Nama Bank (Untuk Invois)</label>
+            <input type="text" id="setBankName" class="form-control" placeholder="cth: Maybank / Bank Islam" />
+          </div>
+          <div class="form-group">
+            <label>No. Akaun Bank</label>
+            <input type="text" id="setBankAccount" class="form-control" placeholder="No. akaun untuk bayaran LO" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Nama Pemegang Akaun</label>
+            <input type="text" id="setBankHolder" class="form-control" />
+          </div>
+          <div class="form-group">
+            <label>Awalan No. Invois</label>
+            <input type="text" id="setInvoicePrefix" class="form-control" placeholder="INV" maxlength="10" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Tempoh Bayaran Invois (Hari)</label>
+            <input type="number" id="setPaymentTermsDays" class="form-control" min="0" max="365" value="30" />
+          </div>
+          <div class="form-group">
+            <label>Nama Penandatangan Invois</label>
+            <input type="text" id="setSignatoryName" class="form-control" placeholder="Nama pemilik / pengurus" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Jawatan Penandatangan</label>
+          <input type="text" id="setSignatoryTitle" class="form-control" placeholder="cth: Pengurus / Pemilik Perniagaan" />
+        </div>
         <div class="form-group">
           <label>Muat Naik Gambar DuitNow QR Kedai</label>
           <input type="file" id="setQrUpload" accept="image/*" class="form-control" />
@@ -378,7 +605,7 @@
     </div>
   </section>
 
-  <!-- VIEW 7: MASTER ADMIN SAAS (HANYA PASSWORD 101010) -->
+  <!-- VIEW 7: MASTER ADMIN SAAS -->
   <section id="masterView" class="view-section">
     <div class="tables-header">
       <div>
@@ -607,9 +834,47 @@
     </div>
   </div>
 
+  <!-- MODAL: REKOD BAYARAN INVOIS -->
+  <div class="modal-backdrop" id="payInvoiceModal">
+    <div class="modal-card">
+      <h3 style="color:#0369a1;">💳 Rekod Bayaran Invois</h3>
+      <div id="payInvoiceSummary" style="font-size:13px;color:var(--muted);font-weight:700;"></div>
+      <input type="hidden" id="payInvoiceId" />
+      <div class="form-group">
+        <label>Jumlah Bayaran Diterima (RM)</label>
+        <input type="number" id="payInvoiceAmount" class="form-control" min="0" step="0.10" />
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Kaedah Bayaran</label>
+          <select id="payInvoiceMethod" class="form-control">
+            <option value="Pindahan Bank">Pindahan Bank / EFT</option>
+            <option value="Cek">Cek</option>
+            <option value="Tunai">Tunai</option>
+            <option value="QR Pay / DuitNow">QR Pay / DuitNow</option>
+            <option value="Kad Debit/Kredit">Kad Debit/Kredit</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Tarikh Bayaran</label>
+          <input type="date" id="payInvoiceDate" class="form-control" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label>No. Rujukan Bayaran / Cek / EFT</label>
+        <input type="text" id="payInvoiceRef" class="form-control" />
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-success" id="confirmPayInvoiceBtn" style="flex:1;">✅ Sahkan Bayaran</button>
+        <button class="btn btn-outline" id="closePayInvoiceBtn">Batal</button>
+      </div>
+      <small style="color:var(--muted);font-weight:600;">Selepas disahkan, resit bayaran korporat A4 akan dicetak. Boleh simpan sebagai PDF dari tetingkap cetakan.</small>
+    </div>
+  </div>
+
   <div id="printArea"></div>
   <div id="toast" class="toast"></div>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=4.0"></script>
 </body>
 </html>

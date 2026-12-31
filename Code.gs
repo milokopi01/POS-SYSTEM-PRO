@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * UNIVERSAL POS 3D PRO v3 (SAAS MULTI-KEDAI + BELIAN STOK & JUALAN)
+ * UNIVERSAL POS 3D PRO v4.0 (SAAS MULTI-KEDAI + BELIAN STOK + INVOIS/LO)
  * =========================================================================
  * Pangkalan Data Utama: Google Sheets
  *
@@ -17,45 +17,72 @@
 
 const MASTER_PASS = '101010';
 
+
+const DB_SCHEMAS = {
+  'Shops': [
+    'shopId', 'shopName', 'shopType', 'ownerName', 'phone', 'address',
+    'status', 'expiryDate', 'ownerPassword', 'paperSize', 'taxRate',
+    'serviceRate', 'tableCount', 'receiptFooter', 'qrImage', 'isSetupDone', 'createdAt',
+    'regNo', 'shopEmail', 'bankName', 'bankAccount', 'bankHolder',
+    'invoicePrefix', 'paymentTermsDays', 'signatoryName', 'signatoryTitle'
+  ],
+  'Products': [
+    'shopId', 'id', 'barcode', 'name', 'category', 'costPrice', 'price', 'stock', 'minStock', 'icon'
+  ],
+  'Purchases': [
+    'shopId', 'purchaseNo', 'date', 'supplierName', 'refNo', 'paymentMethod', 'totalCost', 'notes', 'itemsJson'
+  ],
+  'Tables': [
+    'shopId', 'tableName', 'status', 'itemsJson', 'updatedAt'
+  ],
+  'KDS': [
+    'shopId', 'orderId', 'tableName', 'itemsJson', 'time', 'status'
+  ],
+  'Sales': [
+    'shopId', 'receiptNo', 'date', 'orderType', 'paymentMethod',
+    'subtotal', 'discount', 'tax', 'service', 'total', 'totalCost',
+    'profit', 'cashReceived', 'change', 'itemsJson'
+  ],
+  'Invoices': [
+    'shopId', 'invoiceId', 'docType', 'docNo', 'docDate', 'dueDate', 'status',
+    'customerId', 'customerName', 'customerAddress', 'customerPhone', 'customerEmail',
+    'contactPerson', 'loNo', 'loDate', 'referenceNo', 'itemsJson',
+    'subtotal', 'discount', 'taxRate', 'taxAmount', 'deliveryCharge', 'total',
+    'amountPaid', 'paymentMethod', 'paymentDate', 'paymentRef',
+    'notes', 'terms', 'stockDeducted', 'createdAt', 'updatedAt'
+  ],
+  'Customers': [
+    'shopId', 'customerId', 'name', 'address', 'phone', 'email',
+    'contactPerson', 'notes', 'createdAt', 'updatedAt'
+  ]
+};
+
+function ensureSheetSchema(sh, headers) {
+  if (sh.getLastRow() === 0) {
+    sh.appendRow(headers);
+  } else {
+    const current = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0]
+      .map(function(v) { return String(v || '').trim(); });
+    headers.forEach(function(h, idx) {
+      if (current[idx] !== h) sh.getRange(1, idx + 1).setValue(h);
+    });
+  }
+  sh.getRange(1, 1, 1, headers.length)
+    .setBackground('#0284c7')
+    .setFontColor('#ffffff')
+    .setFontWeight('bold');
+  sh.setFrozenRows(1);
+}
+
 function setupDatabase() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
 
-  const schemas = {
-    'Shops': [
-      'shopId', 'shopName', 'shopType', 'ownerName', 'phone', 'address',
-      'status', 'expiryDate', 'ownerPassword', 'paperSize', 'taxRate',
-      'serviceRate', 'tableCount', 'receiptFooter', 'qrImage', 'isSetupDone', 'createdAt'
-    ],
-    'Products': [
-      'shopId', 'id', 'barcode', 'name', 'category', 'costPrice', 'price', 'stock', 'minStock', 'icon'
-    ],
-    'Purchases': [
-      'shopId', 'purchaseNo', 'date', 'supplierName', 'refNo', 'paymentMethod', 'totalCost', 'notes', 'itemsJson'
-    ],
-    'Tables': [
-      'shopId', 'tableName', 'status', 'itemsJson', 'updatedAt'
-    ],
-    'KDS': [
-      'shopId', 'orderId', 'tableName', 'itemsJson', 'time', 'status'
-    ],
-    'Sales': [
-      'shopId', 'receiptNo', 'date', 'orderType', 'paymentMethod',
-      'subtotal', 'discount', 'tax', 'service', 'total', 'totalCost',
-      'profit', 'cashReceived', 'change', 'itemsJson'
-    ]
-  };
+  const schemas = DB_SCHEMAS;
 
   Object.keys(schemas).forEach(function(sheetName) {
     let sh = ss.getSheetByName(sheetName);
     if (!sh) sh = ss.insertSheet(sheetName);
-    if (sh.getLastRow() === 0) {
-      sh.appendRow(schemas[sheetName]);
-      sh.getRange(1, 1, 1, schemas[sheetName].length)
-        .setBackground('#0284c7')
-        .setFontColor('#ffffff')
-        .setFontWeight('bold');
-      sh.setFrozenRows(1);
-    }
+    ensureSheetSchema(sh, schemas[sheetName]);
   });
 
   // Cipta Kedai Demo lalai jika belum ada
@@ -65,7 +92,8 @@ function setupDatabase() {
       'DEMO01', 'KEDAI UNIVERSAL DEMO PRO', 'UNIVERSAL', 'Pemilik Demo', '012-3456789',
       'No. 12, Jalan Utama, Selama, Perak', 'AKTIF', '2099-12-31',
       '888888', '80', 0, 0, 12, 'Terima kasih! Sila datang lagi.', '', true,
-      new Date().toISOString()
+      new Date().toISOString(),
+      '', '', '', '', '', 'INV', 30, '', 'Pengurus / Pemilik Perniagaan'
     ]);
   }
 }
@@ -80,10 +108,21 @@ function getSheetSafe(name) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let sh = ss.getSheetByName(name);
   if (!sh) {
-    setupDatabase();
-    sh = ss.getSheetByName(name);
+    sh = ss.insertSheet(name);
   }
+  if (DB_SCHEMAS[name]) ensureSheetSchema(sh, DB_SCHEMAS[name]);
   return sh;
+}
+
+function safeJsonParse(text, fallback) {
+  try { return JSON.parse(text || ''); } catch (_) { return fallback; }
+}
+function dateOnlyText(v) {
+  if (!v) return '';
+  if (Object.prototype.toString.call(v) === '[object Date]') {
+    return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  }
+  return String(v).slice(0, 10);
 }
 
 function sheetToObjects(sheet) {
@@ -161,6 +200,14 @@ function doPost(e) {
         return jsonResponse(handleSaveSale(shopId, body.receipt, body.stockUpdates || []));
       case 'voidSale':
         return jsonResponse(handleVoidSale(shopId, body.receiptNo));
+      case 'saveInvoice':
+        return jsonResponse(handleSaveInvoice(shopId, body.invoice || {}, body.customer || null, body.stockUpdates || []));
+      case 'deleteInvoice':
+        return jsonResponse(handleDeleteInvoice(shopId, body.invoiceId, body.stockUpdates || []));
+      case 'saveCustomer':
+        return jsonResponse(handleSaveCustomer(shopId, body.customer || {}));
+      case 'deleteCustomer':
+        return jsonResponse(handleDeleteCustomer(shopId, body.customerId));
       default:
         return jsonResponse({ ok: false, error: 'Tindakan POST tidak dikenali: ' + action });
     }
@@ -265,6 +312,57 @@ function handleGetShopData(shopId) {
     }))
     .reverse();
 
+  const invoices = sheetToObjects(getSheetSafe('Invoices'))
+    .filter(x => String(x.shopId || '').trim().toUpperCase() === shopId)
+    .map(x => ({
+      invoiceId: String(x.invoiceId),
+      docType: String(x.docType || 'INVOIS'),
+      docNo: String(x.docNo || ''),
+      docDate: dateOnlyText(x.docDate),
+      dueDate: dateOnlyText(x.dueDate),
+      status: String(x.status || 'Draf'),
+      customerId: String(x.customerId || ''),
+      customerName: String(x.customerName || ''),
+      customerAddress: String(x.customerAddress || ''),
+      customerPhone: String(x.customerPhone || ''),
+      customerEmail: String(x.customerEmail || ''),
+      contactPerson: String(x.contactPerson || ''),
+      loNo: String(x.loNo || ''),
+      loDate: dateOnlyText(x.loDate),
+      referenceNo: String(x.referenceNo || ''),
+      items: safeJsonParse(x.itemsJson, []),
+      subtotal: Number(x.subtotal) || 0,
+      discount: Number(x.discount) || 0,
+      taxRate: Number(x.taxRate) || 0,
+      taxAmount: Number(x.taxAmount) || 0,
+      deliveryCharge: Number(x.deliveryCharge) || 0,
+      total: Number(x.total) || 0,
+      amountPaid: Number(x.amountPaid) || 0,
+      paymentMethod: String(x.paymentMethod || ''),
+      paymentDate: dateOnlyText(x.paymentDate),
+      paymentRef: String(x.paymentRef || ''),
+      notes: String(x.notes || ''),
+      terms: String(x.terms || ''),
+      stockDeducted: x.stockDeducted === true || String(x.stockDeducted).toUpperCase() === 'TRUE',
+      createdAt: String(x.createdAt || ''),
+      updatedAt: String(x.updatedAt || '')
+    }))
+    .reverse();
+
+  const customers = sheetToObjects(getSheetSafe('Customers'))
+    .filter(c => String(c.shopId || '').trim().toUpperCase() === shopId)
+    .map(c => ({
+      customerId: String(c.customerId),
+      name: String(c.name || ''),
+      address: String(c.address || ''),
+      phone: String(c.phone || ''),
+      email: String(c.email || ''),
+      contactPerson: String(c.contactPerson || ''),
+      notes: String(c.notes || ''),
+      createdAt: String(c.createdAt || ''),
+      updatedAt: String(c.updatedAt || '')
+    }));
+
   return {
     ok: true,
     settings: {
@@ -283,13 +381,24 @@ function handleGetShopData(shopId) {
       tableCount: Number(shop.tableCount) || 12,
       receiptFooter: shop.receiptFooter || 'Terima kasih! Sila datang lagi.',
       qrImage: shop.qrImage || '',
+      regNo: shop.regNo || '',
+      shopEmail: shop.shopEmail || '',
+      bankName: shop.bankName || '',
+      bankAccount: shop.bankAccount || '',
+      bankHolder: shop.bankHolder || '',
+      invoicePrefix: shop.invoicePrefix || 'INV',
+      paymentTermsDays: shop.paymentTermsDays === '' || shop.paymentTermsDays === undefined ? 30 : Number(shop.paymentTermsDays) || 0,
+      signatoryName: shop.signatoryName || '',
+      signatoryTitle: shop.signatoryTitle || 'Pengurus / Pemilik Perniagaan',
       isSetupDone: shop.isSetupDone === true || String(shop.isSetupDone).toUpperCase() === 'TRUE'
     },
     products: products,
     purchases: purchases,
     tables: tables,
     kdsOrders: kdsOrders,
-    sales: sales
+    sales: sales,
+    invoices: invoices,
+    customers: customers
   };
 }
 
@@ -360,7 +469,8 @@ function handleRegisterShop(body) {
     'Terima kasih! Sila datang lagi.',
     '',
     false,
-    new Date().toISOString()
+    new Date().toISOString(),
+    '', '', '', '', '', 'INV', 30, '', 'Pengurus / Pemilik Perniagaan'
   ]);
 
   const prodSheet = getSheetSafe('Products');
@@ -404,6 +514,15 @@ function handleSaveSettings(shopId, s) {
   if (s.receiptFooter !== undefined) sh.getRange(row, 14).setValue(s.receiptFooter);
   if (s.qrImage !== undefined) sh.getRange(row, 15).setValue(s.qrImage);
   if (s.isSetupDone !== undefined) sh.getRange(row, 16).setValue(s.isSetupDone);
+  if (s.regNo !== undefined) sh.getRange(row, 18).setValue(s.regNo);
+  if (s.shopEmail !== undefined) sh.getRange(row, 19).setValue(s.shopEmail);
+  if (s.bankName !== undefined) sh.getRange(row, 20).setValue(s.bankName);
+  if (s.bankAccount !== undefined) sh.getRange(row, 21).setValue(s.bankAccount);
+  if (s.bankHolder !== undefined) sh.getRange(row, 22).setValue(s.bankHolder);
+  if (s.invoicePrefix !== undefined) sh.getRange(row, 23).setValue(s.invoicePrefix);
+  if (s.paymentTermsDays !== undefined) sh.getRange(row, 24).setValue(s.paymentTermsDays);
+  if (s.signatoryName !== undefined) sh.getRange(row, 25).setValue(s.signatoryName);
+  if (s.signatoryTitle !== undefined) sh.getRange(row, 26).setValue(s.signatoryTitle);
 
   return { ok: true };
 }
@@ -520,5 +639,93 @@ function handleVoidSale(shopId, receiptNo) {
   const rows = sheetToObjects(salesSh);
   const target = rows.find(r => String(r.shopId || '').trim().toUpperCase() === shopId && String(r.receiptNo) === String(receiptNo));
   if (target) salesSh.deleteRow(target._row);
+  return { ok: true };
+}
+
+
+function applyStockUpdates(shopId, stockUpdates) {
+  if (!stockUpdates || !stockUpdates.length) return;
+  const prodSh = getSheetSafe('Products');
+  const prodRows = sheetToObjects(prodSh);
+  stockUpdates.forEach(function(u) {
+    const target = prodRows.find(function(p) {
+      return String(p.shopId || '').trim().toUpperCase() === shopId && String(p.id) === String(u.id);
+    });
+    if (target) prodSh.getRange(target._row, 8).setValue(u.newStock);
+  });
+}
+
+function handleSaveCustomer(shopId, c) {
+  if (!c.customerId || !c.name) return { ok: false, error: 'Maklumat pelanggan tidak lengkap.' };
+  const sh = getSheetSafe('Customers');
+  const rows = sheetToObjects(sh);
+  const existing = rows.find(function(x) {
+    return String(x.shopId || '').trim().toUpperCase() === shopId && String(x.customerId) === String(c.customerId);
+  });
+  const vals = [
+    shopId, c.customerId, c.name || '', c.address || '', c.phone || '', c.email || '',
+    c.contactPerson || '', c.notes || '',
+    c.createdAt || new Date().toISOString(), new Date().toISOString()
+  ];
+  if (existing) sh.getRange(existing._row, 1, 1, vals.length).setValues([vals]);
+  else sh.appendRow(vals);
+  return { ok: true };
+}
+
+function handleDeleteCustomer(shopId, customerId) {
+  const sh = getSheetSafe('Customers');
+  const rows = sheetToObjects(sh);
+  const target = rows.find(function(x) {
+    return String(x.shopId || '').trim().toUpperCase() === shopId && String(x.customerId) === String(customerId);
+  });
+  if (target) sh.deleteRow(target._row);
+  return { ok: true };
+}
+
+function handleSaveInvoice(shopId, inv, customer, stockUpdates) {
+  if (!inv.invoiceId || !inv.docNo || !inv.customerName) {
+    return { ok: false, error: 'Maklumat invois tidak lengkap.' };
+  }
+  const sh = getSheetSafe('Invoices');
+  const rows = sheetToObjects(sh);
+  const duplicate = rows.find(function(x) {
+    return String(x.shopId || '').trim().toUpperCase() === shopId
+      && String(x.invoiceId) !== String(inv.invoiceId)
+      && String(x.docNo || '').trim().toUpperCase() === String(inv.docNo).trim().toUpperCase();
+  });
+  if (duplicate) return { ok: false, error: 'Nombor dokumen ' + inv.docNo + ' sudah digunakan.' };
+
+  if (customer && customer.customerId && customer.name) handleSaveCustomer(shopId, customer);
+
+  const existing = rows.find(function(x) {
+    return String(x.shopId || '').trim().toUpperCase() === shopId && String(x.invoiceId) === String(inv.invoiceId);
+  });
+  const vals = [
+    shopId, inv.invoiceId, inv.docType || 'INVOIS', inv.docNo, inv.docDate || '', inv.dueDate || '',
+    inv.status || 'Draf', inv.customerId || '', inv.customerName || '', inv.customerAddress || '',
+    inv.customerPhone || '', inv.customerEmail || '', inv.contactPerson || '',
+    inv.loNo || '', inv.loDate || '', inv.referenceNo || '',
+    JSON.stringify(inv.items || []),
+    Number(inv.subtotal) || 0, Number(inv.discount) || 0, Number(inv.taxRate) || 0,
+    Number(inv.taxAmount) || 0, Number(inv.deliveryCharge) || 0, Number(inv.total) || 0,
+    Number(inv.amountPaid) || 0, inv.paymentMethod || '', inv.paymentDate || '', inv.paymentRef || '',
+    inv.notes || '', inv.terms || '', !!inv.stockDeducted,
+    inv.createdAt || new Date().toISOString(), new Date().toISOString()
+  ];
+  if (existing) sh.getRange(existing._row, 1, 1, vals.length).setValues([vals]);
+  else sh.appendRow(vals);
+
+  applyStockUpdates(shopId, stockUpdates);
+  return { ok: true, invoiceId: inv.invoiceId, docNo: inv.docNo };
+}
+
+function handleDeleteInvoice(shopId, invoiceId, stockUpdates) {
+  const sh = getSheetSafe('Invoices');
+  const rows = sheetToObjects(sh);
+  const target = rows.find(function(x) {
+    return String(x.shopId || '').trim().toUpperCase() === shopId && String(x.invoiceId) === String(invoiceId);
+  });
+  if (target) sh.deleteRow(target._row);
+  applyStockUpdates(shopId, stockUpdates);
   return { ok: true };
 }

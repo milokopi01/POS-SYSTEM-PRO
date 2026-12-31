@@ -1,7 +1,7 @@
 {
-  "name": "Universal POS 3D Pro — Jualan & Belian Stok",
+  "name": "Universal POS 3D Pro — Jualan, Invois & LO",
   "short_name": "POS 3D Pro",
-  "description": "Sistem POS Universal SaaS Multi-Kedai dengan Pengurusan Pembelian Stok, Jualan, Mod Pelayan & Dapur.",
+  "description": "Sistem POS Universal SaaS Multi-Kedai dengan Jualan, Belian Stok, Invois, Sebut Harga, LO, Mod Pelayan & Dapur.",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#e0f2fe",

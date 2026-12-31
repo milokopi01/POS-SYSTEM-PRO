@@ -1,7 +1,7 @@
 /* =========================================================================
-   UNIVERSAL POS 3D PRO v3 — JUALAN + PEMBELIAN STOK + SAAS MULTI-KEDAI
-   - Master Admin Password: 101010 (Jana URL kedai & kawal langganan)
-   - Owner Kedai Password: Unik bagi setiap URL kedai (Auto / Manual)
+   UNIVERSAL POS 3D PRO v4.0 — JUALAN + BELIAN STOK + INVOIS/LO + SAAS
+   - Master Admin: jana URL kedai & kawal langganan
+   - Owner Kedai: kata laluan unik bagi setiap URL kedai (Auto / Manual)
    ========================================================================= */
 
 const urlParams = new URLSearchParams(window.location.search);
@@ -33,6 +33,15 @@ const DEFAULT_STATE = {
     serviceRate: 0,
     tableCount: 12,
     receiptFooter: 'Terima kasih! Sila datang lagi.',
+    regNo: '',
+    shopEmail: '',
+    bankName: '',
+    bankAccount: '',
+    bankHolder: '',
+    invoicePrefix: 'INV',
+    paymentTermsDays: 30,
+    signatoryName: '',
+    signatoryTitle: 'Pengurus / Pemilik Perniagaan',
     ownerPassword: '888888',
     qrImage: '',
     isSetupDone: true
@@ -41,7 +50,9 @@ const DEFAULT_STATE = {
   purchases: [],
   tables: {},
   kdsOrders: [],
-  sales: []
+  sales: [],
+  invoices: [],
+  customers: []
 };
 
 let state = loadLocalState();
@@ -71,7 +82,9 @@ function loadLocalState() {
     return {
       ...structuredClone(DEFAULT_STATE),
       ...parsed,
-      settings: { ...DEFAULT_STATE.settings, ...(parsed.settings || {}), shopId: CURRENT_SHOP_ID }
+      settings: { ...DEFAULT_STATE.settings, ...(parsed.settings || {}), shopId: CURRENT_SHOP_ID },
+      invoices: Array.isArray(parsed.invoices) ? parsed.invoices : [],
+      customers: Array.isArray(parsed.customers) ? parsed.customers : []
     };
   } catch (e) {
     return structuredClone(DEFAULT_STATE);
@@ -133,6 +146,16 @@ async function syncFromCloud(silent = false) {
       state.tables = res.tables || {};
       state.kdsOrders = res.kdsOrders || [];
       state.sales = res.sales || [];
+      if (Array.isArray(res.invoices)) {
+        const cloudIds = new Set(res.invoices.map(x => x.invoiceId));
+        const localOnly = (state.invoices || []).filter(x => x.invoiceId && !cloudIds.has(x.invoiceId));
+        state.invoices = [...localOnly, ...res.invoices];
+      }
+      if (Array.isArray(res.customers)) {
+        const cloudCustIds = new Set(res.customers.map(x => x.customerId));
+        const localCust = (state.customers || []).filter(x => x.customerId && !cloudCustIds.has(x.customerId));
+        state.customers = [...localCust, ...res.customers];
+      }
       saveLocalState();
       refreshAllUI();
       setSyncStatus('online', '☁️ Google Sheets Aktif');
@@ -295,12 +318,14 @@ function switchView(viewId) {
   const btn = document.querySelector(`.nav-btn[data-view="${viewId}"]`);
   if (btn) btn.classList.add('active');
   if (viewId === 'purchaseView') document.getElementById('openPurchaseNavBtn').classList.add('active');
+  if (viewId === 'invoiceView') document.getElementById('openInvoiceNavBtn').classList.add('active');
   if (viewId === 'ownerView') document.getElementById('openOwnerNavBtn').classList.add('active');
   if (viewId === 'masterView') document.getElementById('openMasterNavBtn').classList.add('active');
 
   if (viewId === 'waiterView') renderTables();
   if (viewId === 'kdsView') renderKDS();
   if (viewId === 'purchaseView') renderPurchaseView();
+  if (viewId === 'invoiceView') renderInvoiceView();
   if (viewId === 'reportView') renderReports();
   if (viewId === 'ownerView') renderOwnerPanel();
   if (viewId === 'masterView') {
@@ -311,6 +336,7 @@ function switchView(viewId) {
 
 document.querySelectorAll('.nav-btn[data-view]').forEach(b => b.addEventListener('click', () => switchView(b.dataset.view)));
 document.getElementById('openPurchaseNavBtn').addEventListener('click', () => requireAuth('owner', () => switchView('purchaseView')));
+document.getElementById('openInvoiceNavBtn').addEventListener('click', () => requireAuth('owner', () => switchView('invoiceView')));
 document.getElementById('openOwnerNavBtn').addEventListener('click', () => requireAuth('owner', () => switchView('ownerView')));
 document.getElementById('openMasterNavBtn').addEventListener('click', () => requireAuth('master', () => switchView('masterView')));
 
@@ -828,35 +854,51 @@ document.getElementById('confirmPayBtn').addEventListener('click', async () => {
 function printReceipt(r) {
   const s = state.settings;
   const area = document.getElementById('printArea');
-  area.className = s.paperSize === '58' ? 'paper-58' : '';
+  area.className = 'print-thermal' + (s.paperSize === '58' ? ' paper-58' : '');
+  const initials = String(s.shopName || 'POS').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || 'POS';
   area.innerHTML = `
-    <div class="rc-center rc-bold" style="font-size:14px;">${s.shopName}</div>
-    <div class="rc-center">${s.shopAddress}</div>
-    <div class="rc-center">Tel: ${s.shopPhone}</div>
+    <div class="rc-corp-head">
+      <div class="rc-logo">${escHtml(initials)}</div>
+      <div class="rc-shop">${escHtml(s.shopName || '')}</div>
+      ${s.regNo ? `<div class="rc-small">No. Pendaftaran: ${escHtml(s.regNo)}</div>` : ''}
+      <div class="rc-small">${escHtml(s.shopAddress || '')}</div>
+      <div class="rc-small">${s.shopPhone ? 'Tel: ' + escHtml(s.shopPhone) : ''}${s.shopEmail ? ' | ' + escHtml(s.shopEmail) : ''}</div>
+    </div>
+    <div class="rc-double-line"></div>
+    <div class="rc-title">RESIT RASMI</div>
+    <div class="rc-meta">
+      <div><span>No. Resit</span><strong>${escHtml(r.receiptNo)}</strong></div>
+      <div><span>Tarikh</span><span>${escHtml(r.date)}</span></div>
+      <div><span>Jenis Jualan</span><span>${escHtml(r.orderType)}</span></div>
+      <div><span>Kaedah Bayaran</span><span>${escHtml(r.paymentMethod)}</span></div>
+    </div>
     <div class="rc-line"></div>
-    <div>No Resit : ${r.receiptNo}</div>
-    <div>Tarikh   : ${r.date}</div>
-    <div>Jenis    : ${r.orderType}</div>
+    <div class="rc-item-head"><span>Perkara</span><span>Jumlah (RM)</span></div>
+    ${r.items.map(it => `
+      <div class="rc-item">
+        <div class="rc-row"><span class="rc-item-name">${escHtml(it.name)}</span><span>${money2(it.price * it.qty)}</span></div>
+        <div class="rc-item-sub">${it.qty} x RM ${money2(it.price)}${it.note ? ' — ' + escHtml(it.note) : ''}</div>
+      </div>`).join('')}
     <div class="rc-line"></div>
-    ${r.items.map(it => `<div class="rc-row"><span>${it.name} x${it.qty}</span><span>${(it.price * it.qty).toFixed(2)}</span></div>`).join('')}
-    <div class="rc-line"></div>
-    <div class="rc-row"><span>Subjumlah</span><span>${formatRM(r.subtotal)}</span></div>
-    ${r.discount > 0 ? `<div class="rc-row"><span>Diskaun</span><span>-${formatRM(r.discount)}</span></div>` : ''}
-    ${r.tax > 0 ? `<div class="rc-row"><span>SST (${s.taxRate}%)</span><span>${formatRM(r.tax)}</span></div>` : ''}
-    ${r.service > 0 ? `<div class="rc-row"><span>Caj Perkhidmatan</span><span>${formatRM(r.service)}</span></div>` : ''}
-    <div class="rc-row rc-bold" style="font-size:14px;"><span>JUMLAH</span><span>${formatRM(r.total)}</span></div>
-    <div class="rc-line"></div>
-    <div class="rc-row"><span>Bayaran (${r.paymentMethod})</span><span>${formatRM(r.cashReceived)}</span></div>
-    <div class="rc-row"><span>Baki</span><span>${formatRM(r.change)}</span></div>
-    <div class="rc-line"></div>
-    <div class="rc-center" style="margin-top:6px;">${s.receiptFooter}</div>
+    <div class="rc-row"><span>Subjumlah</span><span>${money2(r.subtotal)}</span></div>
+    ${r.discount > 0 ? `<div class="rc-row"><span>Diskaun</span><span>-${money2(r.discount)}</span></div>` : ''}
+    ${r.tax > 0 ? `<div class="rc-row"><span>SST (${s.taxRate}%)</span><span>${money2(r.tax)}</span></div>` : ''}
+    ${r.service > 0 ? `<div class="rc-row"><span>Caj Perkhidmatan (${s.serviceRate}%)</span><span>${money2(r.service)}</span></div>` : ''}
+    <div class="rc-grand"><span>JUMLAH BAYAR</span><span>RM ${money2(r.total)}</span></div>
+    <div class="rc-row"><span>Diterima (${escHtml(r.paymentMethod)})</span><span>${money2(r.cashReceived)}</span></div>
+    <div class="rc-row"><span>Baki</span><span>${money2(r.change)}</span></div>
+    <div class="rc-words">${escHtml(amountInWordsBM(r.total))}</div>
+    ${s.qrImage ? `<div class="rc-qr"><img src="${s.qrImage}" alt="DuitNow QR" /><div class="rc-small">Imbas untuk bayaran DuitNow</div></div>` : ''}
+    <div class="rc-double-line"></div>
+    <div class="rc-footer">${escHtml(s.receiptFooter || 'Terima kasih! Sila datang lagi.')}</div>
+    <div class="rc-small rc-center">Resit ini dijana secara elektronik.<br>Sila simpan untuk rujukan anda.</div>
   `;
   window.print();
 }
 
 function printKOT(tableName, items) {
   const area = document.getElementById('printArea');
-  area.className = state.settings.paperSize === '58' ? 'paper-58' : '';
+  area.className = 'print-thermal' + (state.settings.paperSize === '58' ? ' paper-58' : '');
   area.innerHTML = `
     <div class="rc-center rc-bold" style="font-size:15px;">*** TIKET DAPUR (KOT) ***</div>
     <div class="rc-center rc-bold" style="font-size:14px;margin:4px 0;">${tableName}</div>
@@ -882,6 +924,8 @@ function renderReports() {
     <div class="stat-card"><small>Jumlah Belian Stok (${state.purchases.length} bil)</small><h2 style="color:#b45309;">${formatRM(totalPurchases)}</h2></div>
     <div class="stat-card"><small>Anggaran Untung Kasar Jualan</small><h2 class="profit-positive">${formatRM(totalGrossProfit)}</h2></div>
     <div class="stat-card"><small>Aliran Tunai Bersih (Jualan - Belian)</small><h2 class="${netCashFlow >= 0 ? 'profit-positive' : 'profit-negative'}">${formatRM(netCashFlow)}</h2></div>
+    <div class="stat-card"><small>Invois Belum / Sebahagian Bayar</small><h2 style="color:#b45309;">${formatRM(invoiceOutstandingTotal())}</h2></div>
+    <div class="stat-card"><small>Bayaran Invois Diterima</small><h2 class="profit-positive">${formatRM(invoicePaidTotal())}</h2></div>
   `;
 
   const tbody = document.getElementById('salesTableBody');
@@ -943,6 +987,15 @@ function renderOwnerPanel() {
   document.getElementById('setServiceRate').value = s.serviceRate;
   document.getElementById('setTableCount').value = s.tableCount;
   document.getElementById('setReceiptFooter').value = s.receiptFooter;
+  document.getElementById('setRegNo').value = s.regNo || '';
+  document.getElementById('setShopEmail').value = s.shopEmail || '';
+  document.getElementById('setBankName').value = s.bankName || '';
+  document.getElementById('setBankAccount').value = s.bankAccount || '';
+  document.getElementById('setBankHolder').value = s.bankHolder || '';
+  document.getElementById('setInvoicePrefix').value = s.invoicePrefix || 'INV';
+  document.getElementById('setPaymentTermsDays').value = s.paymentTermsDays ?? 30;
+  document.getElementById('setSignatoryName').value = s.signatoryName || '';
+  document.getElementById('setSignatoryTitle').value = s.signatoryTitle || '';
 
   document.getElementById('adminProductTable').innerHTML = state.products.map(p => `
     <tr>
@@ -979,6 +1032,15 @@ document.getElementById('saveSettingsBtn').addEventListener('click', async () =>
   state.settings.serviceRate = parseFloat(document.getElementById('setServiceRate').value) || 0;
   state.settings.tableCount = Math.max(1, parseInt(document.getElementById('setTableCount').value) || 12);
   state.settings.receiptFooter = document.getElementById('setReceiptFooter').value.trim();
+  state.settings.regNo = document.getElementById('setRegNo').value.trim();
+  state.settings.shopEmail = document.getElementById('setShopEmail').value.trim();
+  state.settings.bankName = document.getElementById('setBankName').value.trim();
+  state.settings.bankAccount = document.getElementById('setBankAccount').value.trim();
+  state.settings.bankHolder = document.getElementById('setBankHolder').value.trim();
+  state.settings.invoicePrefix = (document.getElementById('setInvoicePrefix').value.trim() || 'INV').toUpperCase().replace(/[^A-Z0-9-]/g, '');
+  state.settings.paymentTermsDays = Math.max(0, parseInt(document.getElementById('setPaymentTermsDays').value) || 0);
+  state.settings.signatoryName = document.getElementById('setSignatoryName').value.trim();
+  state.settings.signatoryTitle = document.getElementById('setSignatoryTitle').value.trim();
   saveLocalState();
   refreshAllUI();
   try { await apiPost({ action: 'saveSettings', settings: state.settings }); } catch (_) {}
@@ -1062,7 +1124,8 @@ document.getElementById('importBackupInput').addEventListener('change', (e) => {
     try {
       const imp = JSON.parse(reader.result);
       if (!imp.settings || !imp.products) throw new Error();
-      state = imp; saveLocalState(); refreshAllUI(); showToast('Backup dipulihkan!');
+      state = { ...structuredClone(DEFAULT_STATE), ...imp, settings: { ...DEFAULT_STATE.settings, ...(imp.settings || {}), shopId: CURRENT_SHOP_ID }, invoices: Array.isArray(imp.invoices) ? imp.invoices : [], customers: Array.isArray(imp.customers) ? imp.customers : [] };
+      saveLocalState(); refreshAllUI(); showToast('Backup dipulihkan!');
     } catch (_) { showToast('Fail backup tidak sah!'); }
   };
   reader.readAsText(file);
@@ -1268,4 +1331,661 @@ document.getElementById('lockoutMasterBtn').addEventListener('click', () => {
 });
 document.getElementById('lockoutDemoBtn').addEventListener('click', () => {
   window.location.href = window.location.origin + window.location.pathname;
+});
+
+// =========================================================================
+// MODUL INVOIS, SEBUT HARGA & LO — DOKUMEN KORPORAT A4
+// =========================================================================
+let invoiceItems = [];
+
+function escHtml(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function todayISO() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function addDaysISO(iso, days) {
+  const d = new Date((iso || todayISO()) + 'T00:00:00');
+  d.setDate(d.getDate() + (Number(days) || 0));
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function formatDateMY(iso) {
+  if (!iso) return '-';
+  const d = new Date(String(iso).slice(0, 10) + 'T00:00:00');
+  if (isNaN(d)) return String(iso);
+  return d.toLocaleDateString('ms-MY', { day: '2-digit', month: 'long', year: 'numeric' });
+}
+function money2(n) { return (Number(n) || 0).toLocaleString('ms-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
+// Jumlah dalam perkataan Bahasa Melayu (ringgit & sen)
+function amountInWordsBM(amount) {
+  const ones = ['', 'satu', 'dua', 'tiga', 'empat', 'lima', 'enam', 'tujuh', 'lapan', 'sembilan', 'sepuluh', 'sebelas'];
+  function below1000(n) {
+    let out = '';
+    const ratus = Math.floor(n / 100), baki = n % 100;
+    if (ratus === 1) out += 'seratus ';
+    else if (ratus > 1) out += ones[ratus] + ' ratus ';
+    if (baki > 0) {
+      if (baki < 12) out += ones[baki] + ' ';
+      else if (baki < 20) out += ones[baki - 10] + ' belas ';
+      else {
+        out += ones[Math.floor(baki / 10)] + ' puluh ';
+        if (baki % 10) out += ones[baki % 10] + ' ';
+      }
+    }
+    return out.trim();
+  }
+  function words(n) {
+    if (n === 0) return 'sifar';
+    const scales = [[1000000000, 'bilion'], [1000000, 'juta'], [1000, 'ribu']];
+    let out = '';
+    for (const [val, label] of scales) {
+      if (n >= val) {
+        const q = Math.floor(n / val);
+        out += (val === 1000 && q === 1 ? 'seribu' : words(q) + ' ' + label) + ' ';
+        n %= val;
+      }
+    }
+    if (n > 0) out += below1000(n) + ' ';
+    return out.trim();
+  }
+  const total = Math.round((Number(amount) || 0) * 100);
+  const ringgit = Math.floor(total / 100), sen = total % 100;
+  let text = words(ringgit) + ' ringgit';
+  if (sen > 0) text += ' dan ' + words(sen) + ' sen';
+  text += ' sahaja';
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function nextDocNo(docType) {
+  const year = new Date().getFullYear();
+  const prefix = docType === 'SEBUT_HARGA' ? 'QT' : ((state.settings.invoicePrefix || 'INV').toUpperCase() || 'INV');
+  const used = new Set((state.invoices || []).map(x => String(x.docNo || '').toUpperCase()));
+  let n = (state.invoices || []).filter(x => x.docType === docType && String(x.docNo || '').includes('/' + year + '/')).length + 1;
+  let candidate;
+  do { candidate = prefix + '/' + year + '/' + String(n).padStart(4, '0'); n++; } while (used.has(candidate.toUpperCase()));
+  return candidate;
+}
+
+function invoiceTotalsFrom(items, discount, taxRate, delivery) {
+  const subtotal = (items || []).reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.price) || 0), 0);
+  const disc = Math.min(Math.max(0, Number(discount) || 0), subtotal);
+  const taxable = Math.max(0, subtotal - disc);
+  const taxAmount = taxable * (Number(taxRate) || 0) / 100;
+  const total = taxable + taxAmount + Math.max(0, Number(delivery) || 0);
+  return { subtotal, discount: disc, taxAmount, total };
+}
+function invoiceBalance(inv) { return Math.max(0, (Number(inv.total) || 0) - (Number(inv.amountPaid) || 0)); }
+function invoiceDisplayStatus(inv) {
+  if (inv.docType === 'INVOIS' && ['Belum Bayar', 'Sebahagian Bayar', 'Dihantar'].includes(inv.status) && inv.dueDate && inv.dueDate < todayISO() && invoiceBalance(inv) > 0.004) return 'Lewat Bayar';
+  return inv.status || 'Draf';
+}
+function invoiceOutstandingTotal() {
+  return (state.invoices || []).filter(x => x.docType === 'INVOIS' && x.status !== 'Batal' && x.status !== 'Draf')
+    .reduce((s, x) => s + invoiceBalance(x), 0);
+}
+function invoicePaidTotal() {
+  return (state.invoices || []).filter(x => x.docType === 'INVOIS' && x.status !== 'Batal')
+    .reduce((s, x) => s + (Number(x.amountPaid) || 0), 0);
+}
+
+function renderInvoiceView() {
+  if (!Array.isArray(state.invoices)) state.invoices = [];
+  if (!Array.isArray(state.customers)) state.customers = [];
+  const sel = document.getElementById('invCustomerSelect');
+  sel.innerHTML = '<option value="">— Pelanggan baharu / taip manual —</option>' +
+    state.customers.map(c => `<option value="${escHtml(c.customerId)}">${escHtml(c.name)}</option>`).join('');
+  const prodSel = document.getElementById('invProductSelect');
+  prodSel.innerHTML = state.products.length
+    ? state.products.map(p => `<option value="${escHtml(p.id)}">${escHtml(p.icon || '📦')} ${escHtml(p.name)} — ${formatRM(p.price)} (stok ${p.stock})</option>`).join('')
+    : '<option value="">Tiada produk dalam POS</option>';
+  if (!document.getElementById('invDocNo').value) resetInvoiceForm(false);
+  renderInvoiceStats();
+  renderInvoiceList();
+  renderInvoiceItems();
+}
+
+function renderInvoiceStats() {
+  const invs = (state.invoices || []).filter(x => x.docType === 'INVOIS' && x.status !== 'Batal');
+  const quotes = (state.invoices || []).filter(x => x.docType === 'SEBUT_HARGA' && x.status !== 'Batal');
+  const overdue = invs.filter(x => invoiceDisplayStatus(x) === 'Lewat Bayar');
+  document.getElementById('invoiceStatsGrid').innerHTML = `
+    <div class="stat-card"><small>Jumlah Invois (${invs.length})</small><h2>${formatRM(invs.reduce((s, x) => s + (Number(x.total) || 0), 0))}</h2></div>
+    <div class="stat-card"><small>Belum Diterima (Hutang Pelanggan)</small><h2 style="color:#b45309;">${formatRM(invoiceOutstandingTotal())}</h2></div>
+    <div class="stat-card"><small>Lewat Bayar (${overdue.length} invois)</small><h2 style="color:#b91c1c;">${formatRM(overdue.reduce((s, x) => s + invoiceBalance(x), 0))}</h2></div>
+    <div class="stat-card"><small>Sebut Harga Aktif (${quotes.length})</small><h2>${formatRM(quotes.reduce((s, x) => s + (Number(x.total) || 0), 0))}</h2></div>`;
+}
+
+function resetInvoiceForm(renderList = true) {
+  invoiceItems = [];
+  document.getElementById('invEditId').value = '';
+  document.getElementById('invDocType').value = 'INVOIS';
+  document.getElementById('invDocNo').value = nextDocNo('INVOIS');
+  document.getElementById('invDocDate').value = todayISO();
+  document.getElementById('invDueDate').value = addDaysISO(todayISO(), state.settings.paymentTermsDays ?? 30);
+  ['invCustomerSelect', 'invCustomerName', 'invContactPerson', 'invCustomerAddress', 'invCustomerPhone', 'invCustomerEmail', 'invLoNo', 'invLoDate', 'invReferenceNo', 'invNotes'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('invDiscount').value = 0;
+  document.getElementById('invTaxRate').value = state.settings.taxRate || 0;
+  document.getElementById('invDelivery').value = 0;
+  document.getElementById('invStatus').value = 'Draf';
+  document.getElementById('invTerms').value = 'Bayaran hendaklah dibuat dalam tempoh ' + (state.settings.paymentTermsDays ?? 30) + ' hari dari tarikh invois. Sila nyatakan nombor invois semasa membuat bayaran.';
+  document.getElementById('invoiceFormTitle').textContent = '➕ Buat Invois / Sebut Harga';
+  document.getElementById('convertInvoiceBtn').style.display = 'none';
+  renderInvoiceItems();
+  if (renderList) renderInvoiceList();
+}
+
+function renderInvoiceItems() {
+  const wrap = document.getElementById('invItemsList');
+  if (!wrap) return;
+  if (!invoiceItems.length) {
+    wrap.innerHTML = '<div class="inv-empty">Belum ada item. Tambah dari produk POS atau item manual.</div>';
+  } else {
+    wrap.innerHTML = invoiceItems.map((it, idx) => `
+      <div class="inv-item-row">
+        <div class="form-group" style="flex:2;min-width:150px;">
+          <label>Item ${idx + 1}</label>
+          <input type="text" class="form-control" value="${escHtml(it.name)}" oninput="updateInvItem(${idx},'name',this.value)" placeholder="Nama item / servis" />
+        </div>
+        <div class="form-group" style="width:76px;">
+          <label>Kuantiti</label>
+          <input type="number" class="form-control" min="0" step="0.01" value="${Number(it.qty) || 0}" oninput="updateInvItem(${idx},'qty',this.value)" />
+        </div>
+        <div class="form-group" style="width:82px;">
+          <label>Unit</label>
+          <input type="text" class="form-control" value="${escHtml(it.unit || 'unit')}" oninput="updateInvItem(${idx},'unit',this.value)" />
+        </div>
+        <div class="form-group" style="width:110px;">
+          <label>Harga Seunit (RM)</label>
+          <input type="number" class="form-control" min="0" step="0.10" value="${Number(it.price) || 0}" oninput="updateInvItem(${idx},'price',this.value)" />
+        </div>
+        <div class="inv-item-amount">${formatRM((Number(it.qty) || 0) * (Number(it.price) || 0))}</div>
+        <button class="btn btn-danger" type="button" style="padding:8px 10px;" onclick="removeInvItem(${idx})">🗑️</button>
+      </div>`).join('');
+  }
+  updateInvoiceTotalsText();
+}
+window.updateInvItem = function(idx, field, value) {
+  if (!invoiceItems[idx]) return;
+  invoiceItems[idx][field] = (field === 'qty' || field === 'price') ? (parseFloat(value) || 0) : value;
+  const row = document.querySelectorAll('.inv-item-row')[idx];
+  if (row) row.querySelector('.inv-item-amount').textContent = formatRM((Number(invoiceItems[idx].qty) || 0) * (Number(invoiceItems[idx].price) || 0));
+  updateInvoiceTotalsText();
+};
+window.removeInvItem = function(idx) { invoiceItems.splice(idx, 1); renderInvoiceItems(); };
+
+function updateInvoiceTotalsText() {
+  const t = invoiceTotalsFrom(invoiceItems,
+    document.getElementById('invDiscount')?.value,
+    document.getElementById('invTaxRate')?.value,
+    document.getElementById('invDelivery')?.value);
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  set('invSubtotalText', formatRM(t.subtotal));
+  set('invTaxText', formatRM(t.taxAmount));
+  set('invGrandTotalText', formatRM(t.total));
+  set('invAmountWords', t.total > 0 ? amountInWordsBM(t.total) : '');
+  return t;
+}
+
+function collectInvoiceForm(statusOverride) {
+  const editId = document.getElementById('invEditId').value;
+  const existing = (state.invoices || []).find(x => x.invoiceId === editId);
+  const docType = document.getElementById('invDocType').value;
+  const discount = parseFloat(document.getElementById('invDiscount').value) || 0;
+  const taxRate = parseFloat(document.getElementById('invTaxRate').value) || 0;
+  const delivery = parseFloat(document.getElementById('invDelivery').value) || 0;
+  const t = invoiceTotalsFrom(invoiceItems, discount, taxRate, delivery);
+  const amountPaid = existing ? (Number(existing.amountPaid) || 0) : 0;
+  let status = statusOverride || document.getElementById('invStatus').value;
+  if (docType === 'INVOIS' && amountPaid >= t.total - 0.004 && t.total > 0 && status !== 'Batal') status = 'Sudah Bayar';
+  else if (docType === 'INVOIS' && amountPaid > 0 && status !== 'Batal') status = 'Sebahagian Bayar';
+  return {
+    invoiceId: editId || ('DOC' + Date.now().toString(36).toUpperCase() + Math.floor(Math.random() * 900 + 100)),
+    docType,
+    docNo: document.getElementById('invDocNo').value.trim(),
+    docDate: document.getElementById('invDocDate').value || todayISO(),
+    dueDate: document.getElementById('invDueDate').value || '',
+    status,
+    customerId: document.getElementById('invCustomerSelect').value || (existing ? existing.customerId || '' : ''),
+    customerName: document.getElementById('invCustomerName').value.trim(),
+    customerAddress: document.getElementById('invCustomerAddress').value.trim(),
+    customerPhone: document.getElementById('invCustomerPhone').value.trim(),
+    customerEmail: document.getElementById('invCustomerEmail').value.trim(),
+    contactPerson: document.getElementById('invContactPerson').value.trim(),
+    loNo: document.getElementById('invLoNo').value.trim(),
+    loDate: document.getElementById('invLoDate').value || '',
+    referenceNo: document.getElementById('invReferenceNo').value.trim(),
+    items: structuredClone(invoiceItems),
+    subtotal: t.subtotal, discount: t.discount, taxRate, taxAmount: t.taxAmount,
+    deliveryCharge: delivery, total: t.total,
+    amountPaid,
+    paymentMethod: existing ? existing.paymentMethod || '' : '',
+    paymentDate: existing ? existing.paymentDate || '' : '',
+    paymentRef: existing ? existing.paymentRef || '' : '',
+    notes: document.getElementById('invNotes').value.trim(),
+    terms: document.getElementById('invTerms').value.trim(),
+    stockDeducted: existing ? !!existing.stockDeducted : false,
+    createdAt: existing ? existing.createdAt || new Date().toISOString() : new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  };
+}
+
+async function saveInvoice(statusOverride, printAfter = false) {
+  const inv = collectInvoiceForm(statusOverride);
+  if (!inv.customerName) return showToast('Sila masukkan nama pelanggan / sekolah / jabatan.');
+  if (!inv.docNo) return showToast('Sila masukkan nombor dokumen.');
+  if (!inv.items.length || inv.items.some(it => !String(it.name || '').trim() || !(Number(it.qty) > 0))) {
+    return showToast('Sila tambah sekurang-kurangnya satu item dengan kuantiti yang sah.');
+  }
+  const dup = (state.invoices || []).find(x => x.invoiceId !== inv.invoiceId && String(x.docNo || '').toUpperCase() === inv.docNo.toUpperCase());
+  if (dup) return showToast('Nombor dokumen ' + inv.docNo + ' sudah digunakan. Sila guna nombor lain.');
+
+  // Simpan pelanggan baharu / kemas kini pelanggan sedia ada
+  let customer = (state.customers || []).find(c => c.customerId && c.customerId === inv.customerId)
+    || (state.customers || []).find(c => String(c.name || '').trim().toLowerCase() === inv.customerName.toLowerCase());
+  if (!customer) {
+    customer = { customerId: 'CUST' + Date.now().toString(36).toUpperCase(), createdAt: new Date().toISOString() };
+    state.customers.push(customer);
+  }
+  Object.assign(customer, {
+    name: inv.customerName, address: inv.customerAddress, phone: inv.customerPhone,
+    email: inv.customerEmail, contactPerson: inv.contactPerson, updatedAt: new Date().toISOString()
+  });
+  inv.customerId = customer.customerId;
+
+  // Tolak stok sekali sahaja bila invois disahkan (bukan draf / sebut harga / batal)
+  const stockUpdates = [];
+  const shouldDeduct = inv.docType === 'INVOIS' && !['Draf', 'Batal'].includes(inv.status) && !inv.stockDeducted;
+  if (shouldDeduct) {
+    inv.items.forEach(it => {
+      if (!it.productId) return;
+      const prod = state.products.find(p => p.id === it.productId);
+      if (prod) {
+        prod.stock = Math.max(0, (Number(prod.stock) || 0) - (Number(it.qty) || 0));
+        stockUpdates.push({ id: prod.id, newStock: prod.stock });
+      }
+    });
+    inv.stockDeducted = true;
+  }
+
+  const idx = (state.invoices || []).findIndex(x => x.invoiceId === inv.invoiceId);
+  if (idx >= 0) state.invoices[idx] = inv; else state.invoices.unshift(inv);
+  saveLocalState();
+  renderInvoiceView();
+  renderProducts();
+  loadInvoiceToForm(inv.invoiceId);
+
+  let cloudOk = false;
+  try {
+    const res = await apiPost({ action: 'saveInvoice', invoice: inv, customer, stockUpdates });
+    cloudOk = !!(res && res.ok);
+    if (res && !res.ok && res.error) showToast('⚠️ ' + res.error);
+  } catch (_) {}
+  showToast((inv.docType === 'SEBUT_HARGA' ? 'Sebut harga ' : 'Invois ') + inv.docNo + ' disimpan' + (cloudOk ? ' ke database.' : ' dalam peranti. Semak sambungan untuk segerak.'));
+  if (printAfter) printInvoiceDoc(inv);
+  return inv;
+}
+
+function loadInvoiceToForm(invoiceId) {
+  const inv = (state.invoices || []).find(x => x.invoiceId === invoiceId);
+  if (!inv) return;
+  invoiceItems = structuredClone(inv.items || []);
+  document.getElementById('invEditId').value = inv.invoiceId;
+  document.getElementById('invDocType').value = inv.docType || 'INVOIS';
+  document.getElementById('invDocNo').value = inv.docNo || '';
+  document.getElementById('invDocDate').value = String(inv.docDate || todayISO()).slice(0, 10);
+  document.getElementById('invDueDate').value = String(inv.dueDate || '').slice(0, 10);
+  document.getElementById('invCustomerSelect').value = inv.customerId || '';
+  document.getElementById('invCustomerName').value = inv.customerName || '';
+  document.getElementById('invContactPerson').value = inv.contactPerson || '';
+  document.getElementById('invCustomerAddress').value = inv.customerAddress || '';
+  document.getElementById('invCustomerPhone').value = inv.customerPhone || '';
+  document.getElementById('invCustomerEmail').value = inv.customerEmail || '';
+  document.getElementById('invLoNo').value = inv.loNo || '';
+  document.getElementById('invLoDate').value = String(inv.loDate || '').slice(0, 10);
+  document.getElementById('invReferenceNo').value = inv.referenceNo || '';
+  document.getElementById('invDiscount').value = inv.discount || 0;
+  document.getElementById('invTaxRate').value = inv.taxRate || 0;
+  document.getElementById('invDelivery').value = inv.deliveryCharge || 0;
+  document.getElementById('invStatus').value = ['Draf', 'Dihantar', 'Belum Bayar', 'Sebahagian Bayar', 'Sudah Bayar', 'Batal'].includes(inv.status) ? inv.status : 'Draf';
+  document.getElementById('invNotes').value = inv.notes || '';
+  document.getElementById('invTerms').value = inv.terms || '';
+  document.getElementById('invoiceFormTitle').textContent = '✏️ ' + (inv.docType === 'SEBUT_HARGA' ? 'Sebut Harga ' : 'Invois ') + inv.docNo;
+  document.getElementById('convertInvoiceBtn').style.display = inv.docType === 'SEBUT_HARGA' ? 'block' : 'none';
+  renderInvoiceItems();
+}
+window.editInvoice = function(id) { loadInvoiceToForm(id); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+window.printInvoiceById = function(id) {
+  const inv = (state.invoices || []).find(x => x.invoiceId === id);
+  if (inv) printInvoiceDoc(inv);
+};
+window.convertQuoteToInvoice = async function(id) {
+  const quote = (state.invoices || []).find(x => x.invoiceId === id);
+  if (!quote) return;
+  loadInvoiceToForm(id);
+  document.getElementById('invEditId').value = '';
+  document.getElementById('invDocType').value = 'INVOIS';
+  document.getElementById('invDocNo').value = nextDocNo('INVOIS');
+  document.getElementById('invDocDate').value = todayISO();
+  document.getElementById('invDueDate').value = addDaysISO(todayISO(), state.settings.paymentTermsDays ?? 30);
+  document.getElementById('invReferenceNo').value = quote.docNo;
+  document.getElementById('invStatus').value = 'Belum Bayar';
+  document.getElementById('invoiceFormTitle').textContent = '🔁 Invois baharu dari sebut harga ' + quote.docNo;
+  document.getElementById('convertInvoiceBtn').style.display = 'none';
+  if (!document.getElementById('invLoNo').value) showToast('Masukkan No. LO dahulu, kemudian Sahkan & Simpan.');
+  else showToast('Semak maklumat LO, kemudian Sahkan & Simpan invois.');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+};
+window.deleteInvoice = async function(id) {
+  const inv = (state.invoices || []).find(x => x.invoiceId === id);
+  if (!inv || !confirm('Padam dokumen ' + inv.docNo + '? Stok yang telah ditolak akan dipulangkan.')) return;
+  const stockUpdates = [];
+  if (inv.stockDeducted) {
+    (inv.items || []).forEach(it => {
+      if (!it.productId) return;
+      const prod = state.products.find(p => p.id === it.productId);
+      if (prod) {
+        prod.stock = (Number(prod.stock) || 0) + (Number(it.qty) || 0);
+        stockUpdates.push({ id: prod.id, newStock: prod.stock });
+      }
+    });
+  }
+  state.invoices = state.invoices.filter(x => x.invoiceId !== id);
+  saveLocalState();
+  resetInvoiceForm(false);
+  renderInvoiceView();
+  renderProducts();
+  try { await apiPost({ action: 'deleteInvoice', invoiceId: id, stockUpdates }); } catch (_) {}
+  showToast('Dokumen ' + inv.docNo + ' dipadam.');
+};
+window.openPayInvoice = function(id) {
+  const inv = (state.invoices || []).find(x => x.invoiceId === id);
+  if (!inv) return;
+  document.getElementById('payInvoiceId').value = id;
+  document.getElementById('payInvoiceSummary').innerHTML =
+    '<strong>' + escHtml(inv.docNo) + '</strong> — ' + escHtml(inv.customerName) +
+    (inv.loNo ? '<br>No. LO: ' + escHtml(inv.loNo) : '') +
+    '<br>Jumlah: ' + formatRM(inv.total) + ' | Sudah bayar: ' + formatRM(inv.amountPaid || 0) +
+    ' | <strong>Baki: ' + formatRM(invoiceBalance(inv)) + '</strong>';
+  document.getElementById('payInvoiceAmount').value = invoiceBalance(inv).toFixed(2);
+  document.getElementById('payInvoiceDate').value = todayISO();
+  document.getElementById('payInvoiceRef').value = inv.paymentRef || '';
+  document.getElementById('payInvoiceModal').classList.add('open');
+};
+
+function statusBadgeClass(status) {
+  return { 'Sudah Bayar': 'badge-paid', 'Belum Bayar': 'badge-unpaid', 'Sebahagian Bayar': 'badge-partial', 'Lewat Bayar': 'badge-overdue', 'Dihantar': 'badge-sent', 'Draf': 'badge-draft', 'Batal': 'badge-cancel' }[status] || 'badge-draft';
+}
+function renderInvoiceList() {
+  const wrap = document.getElementById('invoiceList');
+  if (!wrap) return;
+  const q = (document.getElementById('invSearchInput')?.value || '').trim().toLowerCase();
+  const filter = document.getElementById('invStatusFilter')?.value || '';
+  let list = [...(state.invoices || [])].sort((a, b) => String(b.docDate || '').localeCompare(String(a.docDate || '')));
+  if (q) list = list.filter(x => [x.docNo, x.customerName, x.loNo, x.referenceNo].join(' ').toLowerCase().includes(q));
+  if (filter) list = list.filter(x => invoiceDisplayStatus(x) === filter);
+  if (!list.length) {
+    wrap.innerHTML = '<div class="inv-empty">Belum ada dokumen. Buat invois atau sebut harga pertama di borang sebelah.</div>';
+    return;
+  }
+  wrap.innerHTML = list.map(inv => {
+    const status = invoiceDisplayStatus(inv);
+    const balance = invoiceBalance(inv);
+    return `<div class="invoice-card">
+      <div class="invoice-card-head">
+        <div>
+          <strong>${escHtml(inv.docNo)}</strong>
+          <span class="doc-type-pill">${inv.docType === 'SEBUT_HARGA' ? 'SEBUT HARGA' : 'INVOIS'}</span>
+          <div class="invoice-card-sub">${escHtml(inv.customerName)}${inv.loNo ? ' • LO: ' + escHtml(inv.loNo) : ''}</div>
+          <div class="invoice-card-sub">${formatDateMY(inv.docDate)}${inv.dueDate ? ' • Akhir bayar: ' + formatDateMY(inv.dueDate) : ''}</div>
+        </div>
+        <div style="text-align:right;">
+          <div class="invoice-card-total">${formatRM(inv.total)}</div>
+          ${inv.docType === 'INVOIS' && balance > 0.004 && inv.status !== 'Batal' ? `<div class="invoice-card-sub">Baki ${formatRM(balance)}</div>` : ''}
+          <span class="status-badge ${statusBadgeClass(status)}">${escHtml(status)}</span>
+        </div>
+      </div>
+      <div class="invoice-card-actions">
+        <button class="btn btn-outline" onclick="editInvoice('${inv.invoiceId}')">✏️ Edit</button>
+        <button class="btn btn-primary" onclick="printInvoiceById('${inv.invoiceId}')">🖨️ Cetak A4</button>
+        ${inv.docType === 'SEBUT_HARGA' ? `<button class="btn btn-warning" onclick="convertQuoteToInvoice('${inv.invoiceId}')">🔁 Jadi Invois</button>` : ''}
+        ${inv.docType === 'INVOIS' && balance > 0.004 && inv.status !== 'Batal' ? `<button class="btn btn-success" onclick="openPayInvoice('${inv.invoiceId}')">💳 Rekod Bayaran</button>` : ''}
+        ${inv.docType === 'INVOIS' && (Number(inv.amountPaid) || 0) > 0 ? `<button class="btn btn-outline" onclick="printPaymentReceiptById('${inv.invoiceId}')">🧾 Resit Bayaran</button>` : ''}
+        <button class="btn btn-danger" onclick="deleteInvoice('${inv.invoiceId}')">🗑️</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+window.printPaymentReceiptById = function(id) {
+  const inv = (state.invoices || []).find(x => x.invoiceId === id);
+  if (inv) printPaymentReceipt(inv);
+};
+
+// --- Cetakan dokumen korporat A4 ---
+function corporateLetterhead(title, docNo) {
+  const s = state.settings;
+  const initials = String(s.shopName || 'POS').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || 'POS';
+  return `<div class="corp-head">
+    <div class="corp-brand">
+      <div class="corp-logo">${escHtml(initials)}</div>
+      <div>
+        <div class="corp-shop">${escHtml(s.shopName || '')}</div>
+        ${s.regNo ? `<div class="corp-small">No. Pendaftaran: ${escHtml(s.regNo)}</div>` : ''}
+        <div class="corp-small">${escHtml(s.shopAddress || '')}</div>
+        <div class="corp-small">${s.shopPhone ? 'Tel: ' + escHtml(s.shopPhone) : ''}${s.shopEmail ? ' &nbsp;|&nbsp; Emel: ' + escHtml(s.shopEmail) : ''}</div>
+      </div>
+    </div>
+    <div class="corp-title-box">
+      <div class="corp-title">${escHtml(title)}</div>
+      <div class="corp-docno">${escHtml(docNo || '')}</div>
+    </div>
+  </div>
+  <div class="corp-gold-line"></div>`;
+}
+function printInvoiceDoc(inv) {
+  const s = state.settings;
+  const isQuote = inv.docType === 'SEBUT_HARGA';
+  const balance = invoiceBalance(inv);
+  const area = document.getElementById('printArea');
+  area.className = 'print-a4';
+  area.innerHTML = `<div class="corp-doc">
+    ${corporateLetterhead(isQuote ? 'SEBUT HARGA' : 'INVOIS', inv.docNo)}
+    <div class="corp-meta-grid">
+      <div class="corp-box">
+        <div class="corp-box-title">${isQuote ? 'SEBUT HARGA KEPADA' : 'INVOIS KEPADA'}</div>
+        <div class="corp-customer">${escHtml(inv.customerName)}</div>
+        ${inv.contactPerson ? `<div>Untuk Perhatian: ${escHtml(inv.contactPerson)}</div>` : ''}
+        <div class="corp-pre">${escHtml(inv.customerAddress || '')}</div>
+        ${inv.customerPhone ? `<div>Tel: ${escHtml(inv.customerPhone)}</div>` : ''}
+        ${inv.customerEmail ? `<div>Emel: ${escHtml(inv.customerEmail)}</div>` : ''}
+      </div>
+      <div class="corp-box">
+        <table class="corp-meta-table">
+          <tr><td>No. ${isQuote ? 'Sebut Harga' : 'Invois'}</td><td><strong>${escHtml(inv.docNo)}</strong></td></tr>
+          <tr><td>Tarikh</td><td>${formatDateMY(inv.docDate)}</td></tr>
+          ${!isQuote && inv.dueDate ? `<tr><td>Tarikh Akhir Bayaran</td><td><strong>${formatDateMY(inv.dueDate)}</strong></td></tr>` : ''}
+          ${inv.loNo ? `<tr class="corp-lo-row"><td>No. LO</td><td><strong>${escHtml(inv.loNo)}</strong></td></tr>` : ''}
+          ${inv.loDate ? `<tr><td>Tarikh LO</td><td>${formatDateMY(inv.loDate)}</td></tr>` : ''}
+          ${inv.referenceNo ? `<tr><td>Rujukan</td><td>${escHtml(inv.referenceNo)}</td></tr>` : ''}
+          <tr><td>Status</td><td>${escHtml(invoiceDisplayStatus(inv))}</td></tr>
+        </table>
+      </div>
+    </div>
+    <table class="corp-items">
+      <thead><tr><th style="width:34px;">Bil</th><th>Perkara / Penerangan</th><th style="width:76px;text-align:right;">Kuantiti</th><th style="width:64px;">Unit</th><th style="width:104px;text-align:right;">Harga Seunit (RM)</th><th style="width:112px;text-align:right;">Jumlah (RM)</th></tr></thead>
+      <tbody>
+        ${(inv.items || []).map((it, i) => `<tr>
+          <td>${i + 1}</td><td>${escHtml(it.name)}</td>
+          <td style="text-align:right;">${Number(it.qty) || 0}</td><td>${escHtml(it.unit || 'unit')}</td>
+          <td style="text-align:right;">${money2(it.price)}</td>
+          <td style="text-align:right;">${money2((Number(it.qty) || 0) * (Number(it.price) || 0))}</td></tr>`).join('')}
+      </tbody>
+    </table>
+    <div class="corp-bottom-grid">
+      <div>
+        <div class="corp-words"><strong>Jumlah dalam perkataan:</strong><br>${escHtml(amountInWordsBM(inv.total))}</div>
+        ${inv.notes ? `<div class="corp-note"><strong>Catatan:</strong> ${escHtml(inv.notes)}</div>` : ''}
+        ${!isQuote && (s.bankName || s.bankAccount) ? `<div class="corp-bank">
+          <strong>Maklumat Bayaran</strong><br>
+          ${s.bankName ? 'Bank: ' + escHtml(s.bankName) + '<br>' : ''}
+          ${s.bankHolder ? 'Nama Akaun: ' + escHtml(s.bankHolder) + '<br>' : ''}
+          ${s.bankAccount ? 'No. Akaun: <strong>' + escHtml(s.bankAccount) + '</strong>' : ''}
+        </div>` : ''}
+        ${inv.terms ? `<div class="corp-note"><strong>Syarat:</strong> ${escHtml(inv.terms)}</div>` : ''}
+      </div>
+      <table class="corp-totals">
+        <tr><td>Subjumlah</td><td>${money2(inv.subtotal)}</td></tr>
+        ${(Number(inv.discount) || 0) > 0 ? `<tr><td>Diskaun</td><td>-${money2(inv.discount)}</td></tr>` : ''}
+        ${(Number(inv.taxAmount) || 0) > 0 ? `<tr><td>SST (${Number(inv.taxRate) || 0}%)</td><td>${money2(inv.taxAmount)}</td></tr>` : ''}
+        ${(Number(inv.deliveryCharge) || 0) > 0 ? `<tr><td>Caj Penghantaran</td><td>${money2(inv.deliveryCharge)}</td></tr>` : ''}
+        <tr class="corp-grand"><td>JUMLAH (RM)</td><td>${money2(inv.total)}</td></tr>
+        ${(Number(inv.amountPaid) || 0) > 0 ? `<tr><td>Sudah Dibayar</td><td>${money2(inv.amountPaid)}</td></tr>
+        <tr class="corp-balance"><td>Baki Perlu Dibayar (RM)</td><td>${money2(balance)}</td></tr>` : ''}
+      </table>
+    </div>
+    <div class="corp-sign-grid">
+      <div>
+        <div class="corp-sign-space"></div>
+        <div class="corp-sign-line">Tandatangan &amp; Cop Pelanggan</div>
+        <div class="corp-small">Nama / Tarikh:</div>
+      </div>
+      <div>
+        <div class="corp-sign-space"></div>
+        <div class="corp-sign-line">${escHtml(s.signatoryName || s.shopName || '')}</div>
+        <div class="corp-small">${escHtml(s.signatoryTitle || '')}${s.signatoryName ? ' — ' : ''}${escHtml(s.shopName || '')}</div>
+      </div>
+    </div>
+    <div class="corp-footer">Dokumen ini dijana secara elektronik oleh ${escHtml(s.shopName || '')}. ${escHtml(s.receiptFooter || '')}</div>
+  </div>`;
+  window.print();
+}
+function printPaymentReceipt(inv) {
+  const s = state.settings;
+  const area = document.getElementById('printArea');
+  area.className = 'print-a4';
+  const receiptNo = 'RCP/' + String(inv.docNo || '').replace(/[^A-Z0-9]/gi, '-');
+  area.innerHTML = `<div class="corp-doc">
+    ${corporateLetterhead('RESIT BAYARAN', receiptNo)}
+    <div class="corp-meta-grid">
+      <div class="corp-box">
+        <div class="corp-box-title">DITERIMA DARIPADA</div>
+        <div class="corp-customer">${escHtml(inv.customerName)}</div>
+        ${inv.contactPerson ? `<div>Untuk Perhatian: ${escHtml(inv.contactPerson)}</div>` : ''}
+        <div class="corp-pre">${escHtml(inv.customerAddress || '')}</div>
+      </div>
+      <div class="corp-box">
+        <table class="corp-meta-table">
+          <tr><td>No. Resit</td><td><strong>${escHtml(receiptNo)}</strong></td></tr>
+          <tr><td>Tarikh Bayaran</td><td>${formatDateMY(inv.paymentDate || todayISO())}</td></tr>
+          <tr><td>No. Invois</td><td><strong>${escHtml(inv.docNo)}</strong></td></tr>
+          ${inv.loNo ? `<tr class="corp-lo-row"><td>No. LO</td><td><strong>${escHtml(inv.loNo)}</strong></td></tr>` : ''}
+          <tr><td>Kaedah Bayaran</td><td>${escHtml(inv.paymentMethod || '-')}</td></tr>
+          ${inv.paymentRef ? `<tr><td>No. Rujukan</td><td>${escHtml(inv.paymentRef)}</td></tr>` : ''}
+        </table>
+      </div>
+    </div>
+    <table class="corp-items">
+      <thead><tr><th>Perkara</th><th style="width:140px;text-align:right;">Jumlah (RM)</th></tr></thead>
+      <tbody>
+        <tr><td>Bayaran bagi Invois ${escHtml(inv.docNo)}${inv.loNo ? ' (LO: ' + escHtml(inv.loNo) + ')' : ''}</td><td style="text-align:right;">${money2(inv.amountPaid)}</td></tr>
+        <tr><td>Jumlah Invois</td><td style="text-align:right;">${money2(inv.total)}</td></tr>
+        <tr><td><strong>Baki Selepas Bayaran</strong></td><td style="text-align:right;"><strong>${money2(invoiceBalance(inv))}</strong></td></tr>
+      </tbody>
+    </table>
+    <div class="corp-words"><strong>Jumlah diterima dalam perkataan:</strong><br>${escHtml(amountInWordsBM(inv.amountPaid))}</div>
+    <div class="corp-sign-grid">
+      <div></div>
+      <div>
+        <div class="corp-sign-space"></div>
+        <div class="corp-sign-line">${escHtml(s.signatoryName || s.shopName || '')}</div>
+        <div class="corp-small">${escHtml(s.signatoryTitle || '')} — ${escHtml(s.shopName || '')}</div>
+      </div>
+    </div>
+    <div class="corp-footer">Terima kasih atas bayaran anda. Resit ini dijana secara elektronik dan sah tanpa tandatangan manual jika dicetak dari sistem.</div>
+  </div>`;
+  window.print();
+}
+
+// --- Event modul invois ---
+document.getElementById('newInvoiceBtn').addEventListener('click', () => resetInvoiceForm());
+document.getElementById('resetInvoiceBtn').addEventListener('click', () => resetInvoiceForm());
+document.getElementById('invDocType').addEventListener('change', (e) => {
+  if (!document.getElementById('invEditId').value) document.getElementById('invDocNo').value = nextDocNo(e.target.value);
+  document.getElementById('invStatus').value = e.target.value === 'SEBUT_HARGA' ? 'Dihantar' : 'Belum Bayar';
+});
+document.getElementById('invDocDate').addEventListener('change', (e) => {
+  document.getElementById('invDueDate').value = addDaysISO(e.target.value || todayISO(), state.settings.paymentTermsDays ?? 30);
+});
+document.getElementById('invCustomerSelect').addEventListener('change', (e) => {
+  const c = (state.customers || []).find(x => x.customerId === e.target.value);
+  if (!c) return;
+  document.getElementById('invCustomerName').value = c.name || '';
+  document.getElementById('invContactPerson').value = c.contactPerson || '';
+  document.getElementById('invCustomerAddress').value = c.address || '';
+  document.getElementById('invCustomerPhone').value = c.phone || '';
+  document.getElementById('invCustomerEmail').value = c.email || '';
+});
+document.getElementById('addInvProductBtn').addEventListener('click', () => {
+  const id = document.getElementById('invProductSelect').value;
+  const p = state.products.find(x => x.id === id);
+  if (!p) return showToast('Tiada produk dipilih.');
+  const existing = invoiceItems.find(it => it.productId === p.id);
+  if (existing) existing.qty = (Number(existing.qty) || 0) + 1;
+  else invoiceItems.push({ productId: p.id, name: p.name, qty: 1, unit: 'unit', price: Number(p.price) || 0, costPrice: Number(p.costPrice) || 0 });
+  renderInvoiceItems();
+});
+document.getElementById('addInvManualBtn').addEventListener('click', () => {
+  invoiceItems.push({ productId: '', name: '', qty: 1, unit: 'unit', price: 0, costPrice: 0 });
+  renderInvoiceItems();
+  const inputs = document.querySelectorAll('.inv-item-row input[type="text"]');
+  if (inputs.length) inputs[inputs.length - 3]?.focus();
+});
+['invDiscount', 'invTaxRate', 'invDelivery'].forEach(id => document.getElementById(id).addEventListener('input', updateInvoiceTotalsText));
+document.getElementById('saveInvoiceDraftBtn').addEventListener('click', () => saveInvoice('Draf'));
+document.getElementById('saveInvoiceBtn').addEventListener('click', () => {
+  const type = document.getElementById('invDocType').value;
+  const current = document.getElementById('invStatus').value;
+  saveInvoice(current === 'Draf' ? (type === 'SEBUT_HARGA' ? 'Dihantar' : 'Belum Bayar') : current);
+});
+document.getElementById('printInvoiceFormBtn').addEventListener('click', async () => {
+  const inv = await saveInvoice(document.getElementById('invStatus').value, false);
+  if (inv) printInvoiceDoc(inv);
+});
+document.getElementById('convertInvoiceBtn').addEventListener('click', () => {
+  const id = document.getElementById('invEditId').value;
+  if (id) convertQuoteToInvoice(id);
+});
+document.getElementById('invSearchInput').addEventListener('input', renderInvoiceList);
+document.getElementById('invStatusFilter').addEventListener('change', renderInvoiceList);
+document.getElementById('exportInvoiceCsvBtn').addEventListener('click', () => {
+  if (!(state.invoices || []).length) return showToast('Tiada data invois.');
+  const escCsv = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const rows = [['Jenis', 'No Dokumen', 'Tarikh', 'Tarikh Akhir Bayaran', 'Pelanggan', 'No LO', 'Tarikh LO', 'Status', 'Jumlah (RM)', 'Sudah Bayar (RM)', 'Baki (RM)']];
+  state.invoices.forEach(x => rows.push([x.docType, x.docNo, x.docDate, x.dueDate, x.customerName, x.loNo, x.loDate, invoiceDisplayStatus(x), (Number(x.total) || 0).toFixed(2), (Number(x.amountPaid) || 0).toFixed(2), invoiceBalance(x).toFixed(2)]));
+  const blob = new Blob(['\ufeff' + rows.map(r => r.map(escCsv).join(',')).join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'Invois_LO_' + CURRENT_SHOP_ID + '_' + todayISO() + '.csv';
+  a.click();
+});
+document.getElementById('closePayInvoiceBtn').addEventListener('click', () => document.getElementById('payInvoiceModal').classList.remove('open'));
+document.getElementById('confirmPayInvoiceBtn').addEventListener('click', async () => {
+  const id = document.getElementById('payInvoiceId').value;
+  const inv = (state.invoices || []).find(x => x.invoiceId === id);
+  if (!inv) return;
+  const amount = parseFloat(document.getElementById('payInvoiceAmount').value) || 0;
+  if (amount <= 0) return showToast('Masukkan jumlah bayaran yang sah.');
+  inv.amountPaid = Math.min(Number(inv.total) || 0, (Number(inv.amountPaid) || 0) + amount);
+  inv.paymentMethod = document.getElementById('payInvoiceMethod').value;
+  inv.paymentDate = document.getElementById('payInvoiceDate').value || todayISO();
+  inv.paymentRef = document.getElementById('payInvoiceRef').value.trim();
+  inv.status = invoiceBalance(inv) <= 0.004 ? 'Sudah Bayar' : 'Sebahagian Bayar';
+  inv.updatedAt = new Date().toISOString();
+  saveLocalState();
+  document.getElementById('payInvoiceModal').classList.remove('open');
+  renderInvoiceView();
+  try { await apiPost({ action: 'saveInvoice', invoice: inv, stockUpdates: [] }); } catch (_) {}
+  showToast('Bayaran ' + inv.docNo + ' direkodkan. Status: ' + inv.status + '.');
+  printPaymentReceipt(inv);
 });

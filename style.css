@@ -840,3 +840,201 @@ th { background: #e0f2fe; color: var(--text); font-weight: 800; }
 /* Pastikan modal PIN & Wizard sentiasa di lapisan paling atas */
 #pinModal { z-index: 160; }
 #lockoutModal { z-index: 120; }
+
+/* ===== v4.0 Invois, Sebut Harga & LO ===== */
+.lo-box {
+  background: linear-gradient(180deg, #fffbeb, #fef3c7);
+  border: 1.5px solid #fcd34d;
+  border-bottom: 4px solid #f59e0b;
+  border-radius: 14px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lo-box strong { color: #92400e; font-size: 13px; }
+.inv-items-list { display: flex; flex-direction: column; gap: 8px; }
+.inv-empty {
+  border: 1.5px dashed #7dd3fc;
+  background: #f0f9ff;
+  color: var(--muted);
+  border-radius: 12px;
+  padding: 14px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+}
+.inv-item-row {
+  display: flex;
+  gap: 8px;
+  align-items: end;
+  flex-wrap: wrap;
+  background: #ffffff;
+  border: 1.5px solid #e0f2fe;
+  border-radius: 12px;
+  padding: 10px;
+}
+.inv-item-amount { min-width: 92px; text-align: right; font-weight: 900; color: var(--primary-deep); padding-bottom: 10px; }
+.inv-total-box {
+  background: linear-gradient(180deg, #0c4a6e, #075985);
+  color: #fff;
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-shadow: var(--shadow-card);
+}
+.inv-total-box .sum-row { color: #e0f2fe; }
+.inv-total-box .sum-row.total { color: #fff; border-top: 1px solid rgba(255,255,255,.35); padding-top: 8px; }
+.inv-total-box small { color: #bae6fd !important; }
+.invoice-list { display: flex; flex-direction: column; gap: 10px; max-height: 760px; overflow-y: auto; padding-right: 2px; }
+.invoice-card {
+  background: #fff;
+  border: 1.5px solid #bae6fd;
+  border-left: 6px solid #0284c7;
+  border-radius: 14px;
+  padding: 13px;
+  box-shadow: var(--shadow-card);
+}
+.invoice-card-head { display: flex; justify-content: space-between; gap: 12px; align-items: start; }
+.invoice-card-sub { color: var(--muted); font-size: 12px; font-weight: 700; margin-top: 3px; }
+.invoice-card-total { font-size: 19px; font-weight: 900; color: var(--primary-deep); }
+.doc-type-pill {
+  display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 999px;
+  background: #e0f2fe; color: #0369a1; font-size: 10px; font-weight: 900; letter-spacing: .4px;
+}
+.status-badge {
+  display: inline-block; margin-top: 6px; padding: 3px 9px; border-radius: 999px;
+  font-size: 11px; font-weight: 900; border: 1px solid transparent;
+}
+.badge-paid { background: #dcfce7; color: #15803d; border-color: #86efac; }
+.badge-unpaid { background: #fef3c7; color: #b45309; border-color: #fcd34d; }
+.badge-partial { background: #ffedd5; color: #c2410c; border-color: #fdba74; }
+.badge-overdue { background: #fee2e2; color: #b91c1c; border-color: #fca5a5; }
+.badge-sent { background: #dbeafe; color: #1d4ed8; border-color: #93c5fd; }
+.badge-draft { background: #f1f5f9; color: #475569; border-color: #cbd5e1; }
+.badge-cancel { background: #f1f5f9; color: #64748b; border-color: #cbd5e1; text-decoration: line-through; }
+.invoice-card-actions { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 11px; }
+.invoice-card-actions .btn { padding: 8px 11px; font-size: 12px; }
+
+@media (max-width: 640px) {
+  .view-section { padding: 10px; }
+  .form-row { grid-template-columns: 1fr; }
+  .admin-grid { grid-template-columns: 1fr; }
+  .inv-item-row .form-group { flex: 1 1 42% !important; width: auto !important; }
+  .inv-item-amount { flex: 1; }
+  .invoice-card-head { flex-direction: column; }
+  .invoice-card-head > div:last-child { text-align: left !important; }
+  .nav-btn { padding: 9px 11px; font-size: 12px; }
+}
+
+/* ===== Cetakan korporat: resit terma + dokumen A4 ===== */
+@page thermal { size: 80mm auto; margin: 2mm; }
+@page a4doc { size: A4; margin: 10mm; }
+@media print {
+  #printArea.print-thermal {
+    page: thermal;
+    width: 76mm;
+    font-family: 'Segoe UI', Arial, sans-serif;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  #printArea.print-thermal.paper-58 { width: 54mm; font-size: 11px; }
+  .rc-corp-head { text-align: center; }
+  .rc-logo {
+    width: 34px; height: 34px; margin: 0 auto 5px; border-radius: 9px;
+    background: #0c4a6e; color: #fff; display: grid; place-items: center;
+    font-weight: 900; font-size: 13px; letter-spacing: .5px;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .rc-shop { font-size: 16px; font-weight: 900; letter-spacing: .4px; text-transform: uppercase; color: #0c4a6e; }
+  .rc-small { font-size: 10.5px; color: #334155; }
+  .rc-double-line { border-top: 3px double #0c4a6e; margin: 7px 0; }
+  .rc-title { text-align: center; font-size: 15px; font-weight: 900; letter-spacing: 3px; color: #0c4a6e; margin: 4px 0 7px; }
+  .rc-meta div { display: flex; justify-content: space-between; gap: 10px; margin: 2px 0; }
+  .rc-meta span:first-child { color: #475569; }
+  .rc-item-head { display: flex; justify-content: space-between; font-weight: 900; color: #0c4a6e; border-bottom: 1px solid #0c4a6e; padding-bottom: 3px; margin-bottom: 4px; }
+  .rc-item { margin: 5px 0; }
+  .rc-item-name { font-weight: 800; }
+  .rc-item-sub { font-size: 10.5px; color: #475569; }
+  .rc-grand {
+    display: flex; justify-content: space-between; align-items: center;
+    background: #0c4a6e; color: #fff; font-weight: 900; font-size: 14px;
+    padding: 7px 8px; border-radius: 6px; margin: 7px 0;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .rc-words { font-size: 10.5px; font-style: italic; color: #334155; margin: 6px 0; }
+  .rc-qr { text-align: center; margin: 8px 0; }
+  .rc-qr img { max-width: 34mm; max-height: 34mm; }
+  .rc-footer { text-align: center; font-weight: 900; color: #0c4a6e; margin: 6px 0 3px; }
+
+  #printArea.print-a4 {
+    page: a4doc;
+    width: 190mm;
+    padding: 0;
+    font-family: 'Segoe UI', Arial, sans-serif;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: #0f172a;
+  }
+  .corp-doc { background: #fff; }
+  .corp-head { display: flex; justify-content: space-between; gap: 24px; align-items: start; }
+  .corp-brand { display: flex; gap: 14px; align-items: start; max-width: 62%; }
+  .corp-logo {
+    width: 58px; height: 58px; flex: 0 0 58px; border-radius: 14px;
+    background: linear-gradient(145deg, #0c4a6e, #0284c7); color: #fff;
+    display: grid; place-items: center; font-size: 20px; font-weight: 900; letter-spacing: .5px;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .corp-shop { font-size: 21px; font-weight: 900; color: #0c4a6e; text-transform: uppercase; line-height: 1.2; }
+  .corp-small { font-size: 11px; color: #475569; }
+  .corp-title-box { text-align: right; }
+  .corp-title { font-size: 30px; font-weight: 900; letter-spacing: 2px; color: #0c4a6e; line-height: 1.1; }
+  .corp-docno { font-size: 14px; font-weight: 800; color: #b45309; }
+  .corp-gold-line { height: 4px; background: linear-gradient(90deg, #0c4a6e, #d97706); margin: 14px 0 18px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .corp-meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px; }
+  .corp-box { border: 1px solid #cbd5e1; border-radius: 10px; padding: 13px 15px; background: #f8fafc; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .corp-box-title { font-size: 10.5px; font-weight: 900; letter-spacing: 1.4px; color: #0284c7; margin-bottom: 6px; }
+  .corp-customer { font-size: 16px; font-weight: 900; color: #0c4a6e; }
+  .corp-pre { white-space: pre-line; }
+  .corp-meta-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .corp-meta-table td { padding: 3px 0; border: none; }
+  .corp-meta-table td:first-child { color: #475569; width: 46%; }
+  .corp-meta-table td:last-child { text-align: right; }
+  .corp-lo-row td { background: #fef3c7; padding: 5px 7px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .corp-items { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+  .corp-items th {
+    background: #0c4a6e; color: #fff; text-align: left; padding: 9px 10px; font-size: 11.5px;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .corp-items td { padding: 9px 10px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+  .corp-items tbody tr:nth-child(even) td { background: #f8fafc; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .corp-bottom-grid { display: grid; grid-template-columns: 1fr 300px; gap: 20px; align-items: start; }
+  .corp-words { border-left: 4px solid #d97706; background: #fffbeb; padding: 10px 12px; margin-bottom: 12px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .corp-bank { border: 1px solid #bae6fd; background: #f0f9ff; border-radius: 10px; padding: 11px 13px; margin-bottom: 12px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .corp-note { color: #334155; margin-bottom: 10px; }
+  .corp-totals { width: 100%; border-collapse: collapse; }
+  .corp-totals td { padding: 6px 9px; border-bottom: 1px solid #e2e8f0; }
+  .corp-totals td:last-child { text-align: right; font-weight: 800; }
+  .corp-totals .corp-grand td {
+    background: #0c4a6e; color: #fff; font-size: 15px; font-weight: 900; border: none;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .corp-totals .corp-balance td { background: #fef3c7; font-weight: 900; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .corp-sign-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; margin-top: 34px; }
+  .corp-sign-space { height: 58px; }
+  .corp-sign-line { border-top: 1.5px solid #0c4a6e; padding-top: 6px; font-weight: 900; color: #0c4a6e; }
+  .corp-footer { margin-top: 28px; padding-top: 10px; border-top: 1px solid #cbd5e1; text-align: center; font-size: 10.5px; color: #64748b; }
+}
+
+/* Elak limpahan telefon: grid & kawalan borang mesti boleh mengecut */
+.purchase-grid > *, .admin-grid > *, .pos-grid > * { min-width: 0; }
+.card-box, .panel { min-width: 0; }
+.form-control { width: 100%; min-width: 0; }
+
+@media print {
+  body { background: #fff !important; }
+  #printArea.print-a4 { width: 100%; max-width: 190mm; box-sizing: border-box; }
+  .corp-title-box { min-width: 170px; }
+}
