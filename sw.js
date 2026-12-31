@@ -1,5 +1,5 @@
-const CACHE_NAME = 'universal-pos-invoice-lo-v4-0';
-const ASSETS = ['./', './index.html', './style.css?v=4.0', './app.js?v=4.0', './manifest.json'];
+const CACHE_NAME = 'universal-pos-tema-formal-v4-1';
+const ASSETS = ['./', './index.html', './style.css?v=4.1', './app.js?v=4.1', './manifest.json'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(ASSETS)));

@@ -1989,3 +1989,101 @@ document.getElementById('confirmPayInvoiceBtn').addEventListener('click', async 
   showToast('Bayaran ' + inv.docNo + ' direkodkan. Status: ' + inv.status + '.');
   printPaymentReceipt(inv);
 });
+
+
+// =========================================================================
+// v4.1 — PEMILIH TEMA: 5 DESIGN FORMAL + 10 WARNA
+// Pilihan disimpan dalam peranti ini (localStorage) dan kekal selepas refresh.
+// =========================================================================
+const THEME_DESIGNS = [
+  { id: 1, name: 'Eksekutif Navy Emas', note: 'Paling korporat', defaultColor: 1, miniTop: '#0e2a4f', miniAccent: '#c9971c', miniCard: '#dbe4f2' },
+  { id: 2, name: 'Platinum Minimalis', note: 'Bersih & moden', defaultColor: 5, miniTop: '#ffffff', miniAccent: '#0f766e', miniCard: '#e5e7eb' },
+  { id: 3, name: 'Emerald Korporat', note: 'Formal & segar', defaultColor: 2, miniTop: '#0a6b4f', miniAccent: '#c8a24a', miniCard: '#dcebe3' },
+  { id: 4, name: 'Arang Gelap Eksekutif', note: 'Mod gelap premium', defaultColor: 7, miniTop: '#232a38', miniAccent: '#7dd3fc', miniCard: '#39445a' },
+  { id: 5, name: 'Merah Diraja Klasik', note: 'Formal klasik', defaultColor: 3, miniTop: '#701627', miniAccent: '#c9971c', miniCard: '#f0e4cb' }
+];
+const THEME_COLORS = [
+  { id: 1, name: 'Navy Emas', primary: '#1d4e89', dark: '#123a6b', deep: '#0a1f3d', accent: '#c9971c', accentSoft: '#f7ead2', accentText: '#10233f' },
+  { id: 2, name: 'Emerald Loyang', primary: '#0e8563', dark: '#0a6b4f', deep: '#063f31', accent: '#c8a24a', accentSoft: '#f3ead2', accentText: '#063f31' },
+  { id: 3, name: 'Merah Diraja', primary: '#8f1d34', dark: '#701627', deep: '#4a0e18', accent: '#c9971c', accentSoft: '#f7ead2', accentText: '#4a0e18' },
+  { id: 4, name: 'Ungu Imperial', primary: '#6d28d9', dark: '#4c1d95', deep: '#2e1065', accent: '#d4af37', accentSoft: '#f5ecd2', accentText: '#2e1065' },
+  { id: 5, name: 'Teal Platinum', primary: '#0d9488', dark: '#0f766e', deep: '#134e4a', accent: '#14b8a6', accentSoft: '#ccfbf1', accentText: '#ffffff' },
+  { id: 6, name: 'Sapphire Biru', primary: '#2563eb', dark: '#1d4ed8', deep: '#1e3a8a', accent: '#38bdf8', accentSoft: '#dbeafe', accentText: '#0c2a5e' },
+  { id: 7, name: 'Arang Perak', primary: '#3a4356', dark: '#232a38', deep: '#14181f', accent: '#7dd3fc', accentSoft: '#e0f2fe', accentText: '#0b2233' },
+  { id: 8, name: 'Bronze Klasik', primary: '#9a5b24', dark: '#7c4a21', deep: '#4a2c12', accent: '#d97706', accentSoft: '#fdeeda', accentText: '#ffffff' },
+  { id: 9, name: 'Hitam Emas', primary: '#262626', dark: '#111111', deep: '#000000', accent: '#d4af37', accentSoft: '#f5ecd2', accentText: '#111111' },
+  { id: 10, name: 'Graphite Amber', primary: '#4b5563', dark: '#374151', deep: '#1f2937', accent: '#f59e0b', accentSoft: '#fef3c7', accentText: '#3a2703' }
+];
+let currentTheme = { design: 1, color: 1 };
+try {
+  const savedTheme = JSON.parse(localStorage.getItem('POS_THEME_V41') || 'null');
+  if (savedTheme && THEME_DESIGNS.some(d => d.id === savedTheme.design) && THEME_COLORS.some(c => c.id === savedTheme.color)) {
+    currentTheme = savedTheme;
+  }
+} catch (_) {}
+
+function applyTheme(designId, colorId, save) {
+  const design = THEME_DESIGNS.find(d => d.id === designId) || THEME_DESIGNS[0];
+  const color = THEME_COLORS.find(c => c.id === colorId) || THEME_COLORS[0];
+  currentTheme = { design: design.id, color: color.id };
+  const root = document.documentElement;
+  root.dataset.design = String(design.id);
+  root.style.setProperty('--primary', color.primary);
+  root.style.setProperty('--primary-dark', color.dark);
+  root.style.setProperty('--primary-deep', color.deep);
+  root.style.setProperty('--accent', color.accent);
+  root.style.setProperty('--accent-soft', color.accentSoft);
+  root.style.setProperty('--accent-text', color.accentText);
+  root.style.setProperty('--brand-grad', 'linear-gradient(135deg, ' + color.deep + ', ' + color.dark + ')');
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', color.dark);
+  if (save) {
+    try { localStorage.setItem('POS_THEME_V41', JSON.stringify(currentTheme)); } catch (_) {}
+  }
+  renderThemePicker();
+}
+
+function renderThemePicker() {
+  const designGrid = document.getElementById('themeDesignGrid');
+  const colorGrid = document.getElementById('themeColorGrid');
+  if (!designGrid || !colorGrid) return;
+  designGrid.innerHTML = THEME_DESIGNS.map(d =>
+    '<button type="button" class="theme-design-card' + (d.id === currentTheme.design ? ' selected' : '') + '" data-theme-design="' + d.id + '">' +
+    '<div class="mini" style="--mini-top:' + d.miniTop + ';--mini-accent:' + d.miniAccent + ';--mini-card:' + d.miniCard + '"></div>' +
+    '<strong>Design ' + d.id + ' — ' + d.name + '</strong><small>' + d.note + '</small></button>'
+  ).join('');
+  colorGrid.innerHTML = THEME_COLORS.map(c =>
+    '<button type="button" class="theme-color-btn' + (c.id === currentTheme.color ? ' selected' : '') + '" data-theme-color="' + c.id + '">' +
+    '<div class="swatch" style="--sw1:' + c.dark + ';--sw2:' + c.accent + '"></div>' +
+    '<span>' + c.name + '</span></button>'
+  ).join('');
+  designGrid.querySelectorAll('[data-theme-design]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const design = THEME_DESIGNS.find(d => d.id === Number(btn.dataset.themeDesign));
+      applyTheme(design.id, design.defaultColor, true);
+      showToast('Design ' + design.id + ' — ' + design.name + ' dipilih.');
+    });
+  });
+  colorGrid.querySelectorAll('[data-theme-color]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const color = THEME_COLORS.find(c => c.id === Number(btn.dataset.themeColor));
+      applyTheme(currentTheme.design, color.id, true);
+      showToast('Warna ' + color.name + ' dipilih.');
+    });
+  });
+  const label = document.getElementById('themeCurrentLabel');
+  if (label) {
+    const d = THEME_DESIGNS.find(x => x.id === currentTheme.design);
+    const c = THEME_COLORS.find(x => x.id === currentTheme.color);
+    label.textContent = 'Tema semasa: Design ' + d.id + ' — ' + d.name + ' · Warna ' + c.name;
+  }
+}
+
+document.getElementById('openThemeBtn').addEventListener('click', () => {
+  renderThemePicker();
+  document.getElementById('themeModal').classList.add('open');
+});
+document.getElementById('closeThemeBtn').addEventListener('click', () => {
+  document.getElementById('themeModal').classList.remove('open');
+});
+applyTheme(currentTheme.design, currentTheme.color, false);

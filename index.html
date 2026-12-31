@@ -6,11 +6,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Universal POS 3D Pro — Jualan, Invois & LO</title>
   <link rel="manifest" href="manifest.json" />
-  <meta name="theme-color" content="#38bdf8" />
-  <link rel="stylesheet" href="style.css?v=4.0" />
+  <meta name="theme-color" content="#123a6b" />
+  <script>try{var _t=JSON.parse(localStorage.getItem("POS_THEME_V41")||"null");document.documentElement.dataset.design=String((_t&&_t.design)||1);}catch(e){document.documentElement.dataset.design="1";}</script>
+  <link rel="stylesheet" href="style.css?v=4.1" />
 </head>
 <body>
-  <!-- TOPBAR 3D BIRU CAIR -->
+  <!-- TOPBAR TEMA FORMAL v4.1 -->
   <header class="topbar">
     <div class="brand">
       <div class="brand-logo">POS</div>
@@ -37,6 +38,7 @@
 
     <div style="display:flex;align-items:center;gap:8px;">
       <span id="syncStatusPill" class="sync-pill offline">⚡ Mod Lokal</span>
+      <button class="btn btn-outline" style="padding:7px 11px;font-size:12px;" id="openThemeBtn" title="Pilih design dan warna tema">🎨 Tema</button>
       <button class="btn btn-outline" style="padding:7px 11px;font-size:12px;" id="manualSyncBtn" title="Segerak Google Sheets">🔄 Sync</button>
     </div>
   </header>
@@ -872,9 +874,24 @@
     </div>
   </div>
 
+  <!-- MODAL PEMILIH TEMA v4.1: 5 DESIGN + 10 WARNA -->
+  <div class="modal-backdrop" id="themeModal">
+    <div class="modal-card theme-modal-card">
+      <h2 style="color:var(--text);">🎨 Tema Formal</h2>
+      <p class="theme-section-note" id="themeCurrentLabel">Tema semasa: Design 1 — Eksekutif Navy Emas · Warna Navy Emas</p>
+      <div class="theme-section-title">1. Pilih Design (5)</div>
+      <p class="theme-section-note">Tekan design untuk terus lihat perubahan. Warna asal design itu akan dipakai dahulu.</p>
+      <div class="theme-design-grid" id="themeDesignGrid"></div>
+      <div class="theme-section-title">2. Pilih Warna (10)</div>
+      <p class="theme-section-note">Mana-mana warna boleh digabung dengan mana-mana design. Pilihan disimpan dalam peranti ini dan kekal selepas refresh.</p>
+      <div class="theme-color-grid" id="themeColorGrid"></div>
+      <button class="btn btn-primary" id="closeThemeBtn" style="width:100%;">✅ Siap — Guna Tema Ini</button>
+    </div>
+  </div>
+
   <div id="printArea"></div>
   <div id="toast" class="toast"></div>
 
-  <script src="app.js?v=4.0"></script>
+  <script src="app.js?v=4.1"></script>
 </body>
 </html>
