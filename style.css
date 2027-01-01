@@ -1465,7 +1465,7 @@ html[data-layout="b"] .topbar{padding-left:18px}
 body.menu-open #menuBackdrop{opacity:1;pointer-events:auto}
 #menuMainBtn{position:fixed;z-index:960;border:0;cursor:pointer;font-weight:900;color:#fff;background:linear-gradient(135deg,#38bdf8,#0369a1);box-shadow:0 16px 32px -10px rgba(2,132,199,.65);display:flex;align-items:center;gap:8px}
 html[data-menu="a"] #menuMainBtn{top:86px;left:14px;border-radius:15px;padding:12px 17px;font-size:16px}
-html[data-menu="b"] #menuMainBtn{right:18px;bottom:104px;width:68px;height:68px;border-radius:50%;font-size:27px;justify-content:center}
+html[data-menu="b"] #menuMainBtn{left:18px;right:auto;bottom:104px;width:68px;height:68px;border-radius:50%;font-size:27px;justify-content:center}
 html[data-menu="b"] #menuMainBtn span{display:none}
 html[data-menu="c"] #menuMainBtn{top:86px;left:50%;transform:translateX(-50%);border-radius:17px;padding:13px 34px;font-size:16px}
 body{padding-bottom:104px!important}
@@ -1474,7 +1474,7 @@ html[data-menu="a"] .nav-tabs{top:0!important;left:0!important;bottom:0!importan
 html[data-menu="a"] body.menu-open .nav-tabs{transform:translateX(0)}
 html[data-menu="a"] .nav-tabs .nav-btn{justify-content:flex-start;text-align:left;color:#e0f2fe;background:transparent;border:0;padding:14px;border-radius:15px;font-size:15px}
 html[data-menu="a"] .nav-tabs .nav-btn.active{background:rgba(255,255,255,.2);color:#fff}
-html[data-menu="b"] .nav-tabs{right:18px!important;bottom:184px!important;left:auto!important;top:auto!important;width:248px;flex-direction:column!important;flex-wrap:nowrap!important;align-items:stretch!important;background:#fff!important;border-radius:24px!important;padding:12px!important;box-shadow:0 26px 52px rgba(2,60,100,.32);transform:translateY(16px) scale(.96);opacity:0;pointer-events:none}
+html[data-menu="b"] .nav-tabs{left:18px!important;bottom:184px!important;right:auto!important;top:auto!important;width:248px;flex-direction:column!important;flex-wrap:nowrap!important;align-items:stretch!important;background:#fff!important;border-radius:24px!important;padding:12px!important;box-shadow:0 26px 52px rgba(2,60,100,.32);transform:translateY(16px) scale(.96);opacity:0;pointer-events:none}
 html[data-menu="b"] body.menu-open .nav-tabs{transform:none;opacity:1;pointer-events:auto}
 html[data-menu="b"] .nav-tabs .nav-btn{justify-content:flex-start;text-align:left;color:#0c2d48;background:transparent;border:0;padding:12px;border-radius:14px;font-size:14px}
 html[data-menu="b"] .nav-tabs .nav-btn.active{background:#e0f2fe;color:#0369a1}

@@ -3043,7 +3043,7 @@ async function downloadQrPoster(code, name, link) {
 // =========================================================================
 const POS_MENUS = [
   { id: 'a', name: 'A · Drawer Kiri', desc: 'Panel menu meluncur dari kiri' },
-  { id: 'b', name: 'B · Terapung', desc: 'Butang bulat kanan bawah' },
+  { id: 'b', name: 'B · Terapung', desc: 'Butang bulat penjuru kiri bawah' },
   { id: 'c', name: 'C · Menu + Grid', desc: 'Butang besar, fungsi grid kemas' }
 ];
 function applyMenuStyle(id, save) {
