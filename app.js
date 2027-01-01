@@ -2337,6 +2337,7 @@ const NAV_BUTTONS = [
   { key: 'purchase', label: '📦 Belian Stok', view: 'purchaseView' },
   { key: 'invoice', label: '🧾 Invois & LO', view: 'invoiceView' },
   { key: 'report', label: '📊 Laporan & Untung', view: 'reportView' },
+  { key: 'audit', label: '🧾 Audit', view: 'auditView' },
   { key: 'owner', label: '🏪 Urus Kedai', view: 'ownerView' },
   { key: 'master', label: '🔐 Master Admin', view: 'masterView' },
   { key: 'theme', label: '🎨 Tema', view: null }
@@ -2415,8 +2416,8 @@ function renderNavControl() {
 }
 
 function setNavPreset(preset) {
-  if (preset === 'cashier') navHiddenDraft = ['waiter', 'kds', 'purchase', 'invoice', 'report', 'owner', 'master', 'theme'];
-  else if (preset === 'fnb') navHiddenDraft = ['purchase', 'invoice', 'report', 'owner', 'master', 'theme'];
+  if (preset === 'cashier') navHiddenDraft = ['waiter', 'kds', 'purchase', 'invoice', 'report', 'audit', 'owner', 'master', 'theme'];
+  else if (preset === 'fnb') navHiddenDraft = ['purchase', 'invoice', 'report', 'audit', 'owner', 'master', 'theme'];
   else navHiddenDraft = [];
   renderNavControl();
 }
@@ -2801,13 +2802,13 @@ function applyUserLinkLock() {
   if (!IS_USER_LINK) return;
   // Admin masuk (ketik logo POS 5 kali + kata laluan Master): semua fungsi dibuka.
   if (typeof isMasterUnlocked !== 'undefined' && isMasterUnlocked) {
-    ['purchase', 'invoice', 'report', 'owner', 'master', 'theme'].forEach(k => {
+    ['purchase', 'invoice', 'report', 'audit', 'owner', 'master', 'theme'].forEach(k => {
       document.querySelectorAll('[data-nav="' + k + '"]').forEach(el => { el.style.display = ''; });
     });
     return;
   }
   // Fungsi asas kekal sahaja: Jualan, Pelayan, Dapur. Selebihnya tiada.
-  ['purchase', 'invoice', 'report', 'owner', 'master', 'theme'].forEach(k => {
+  ['purchase', 'invoice', 'report', 'audit', 'owner', 'master', 'theme'].forEach(k => {
     document.querySelectorAll('[data-nav="' + k + '"]').forEach(el => { el.style.display = 'none'; });
   });
   const locked = expiryLocked();
@@ -4082,3 +4083,222 @@ async function renderBackupCard() {
   var grid=document.getElementById('productGrid');
   if(grid){ new MutationObserver(ensureCard).observe(grid,{childList:true}); ensureCard(); }
 })();
+
+// v7.1 — BUTANG AUDIT: laporan khas auto kira untuk LHDN & semakan
+function buildAudit() {
+  const today = new Date().toISOString().slice(0, 10);
+  const fromEl = document.getElementById('auditFrom'), toEl = document.getElementById('auditTo');
+  if (fromEl && !fromEl.value) fromEl.value = today.slice(0, 8) + '01';
+  if (toEl && !toEl.value) toEl.value = today;
+  const from = (fromEl && fromEl.value) || today, to = (toEl && toEl.value) || today;
+  const all = (state.sales || []).filter(s => { const k = saleDateKey(s); return k >= from && k <= to; });
+  const sales = all.filter(s => !s.voided), voided = all.filter(s => s.voided);
+  const sum = (arr, f) => arr.reduce((a, s) => a + (Number(f(s)) || 0), 0);
+  const byMethod = {}, byCashier = {}, byDay = {};
+  sales.forEach(s => {
+    byMethod[s.paymentMethod || '-'] = (byMethod[s.paymentMethod || '-'] || 0) + (Number(s.total) || 0);
+    const c = s.cashier || 'Juruwang'; byCashier[c] = byCashier[c] || { count: 0, total: 0, discount: 0 };
+    byCashier[c].count++; byCashier[c].total += Number(s.total) || 0; byCashier[c].discount += Number(s.discount) || 0;
+    const d = saleDateKey(s); byDay[d] = byDay[d] || { count: 0, total: 0, tax: 0 };
+    byDay[d].count++; byDay[d].total += Number(s.total) || 0; byDay[d].tax += Number(s.tax) || 0;
+  });
+  const invs = (state.invoices || []).filter(i => { const k = String(i.date || i.createdAt || '').slice(0, 10); return !k || (k >= from && k <= to); });
+  return { from, to, sales, voided, byMethod, byCashier, byDay,
+    gross: sum(sales, s => s.subtotal), discount: sum(sales, s => s.discount),
+    tax: sum(sales, s => s.tax), service: sum(sales, s => s.service),
+    net: sum(sales, s => s.total), profit: sum(sales, s => s.profit),
+    voidTotal: sum(voided, s => s.total),
+    count: sales.length, voidCount: voided.length, invoiceCount: invs.length, invoiceTotal: sum(invs, i => i.total), invCount: invs.length, invTotal: sum(invs, i => i.total),
+    auditCount: (state.auditLog || []).length };
+}
+function renderAudit() {
+  const host = document.getElementById('auditHost'); if (!host) return;
+  const a = buildAudit(), rm = n => 'RM ' + Number(n).toFixed(2), s = state.settings || {};
+  const big = a.sales.filter(x => Number(x.total) > 10000);
+  const ready = [
+    ['Nama perniagaan berdaftar', !!s.shopName, s.shopName || 'Belum isi'],
+    ['Alamat perniagaan', !!s.shopAddress, s.shopAddress || 'Belum isi — isi dalam borang bawah'],
+    ['No. telefon', !!s.shopPhone, s.shopPhone || 'Belum isi — isi dalam borang bawah'],
+    ['Emel perniagaan', !!s.shopEmail, s.shopEmail || 'Belum isi — isi dalam borang bawah'],
+    ['No. TIN kedai (LHDN)', !!s.tinNo, s.tinNo ? 'Sudah isi' : 'Belum isi — isi dalam borang bawah'],
+    ['No. pendaftaran SSM (BRN)', !!s.regNo, s.regNo ? 'Sudah isi' : 'Belum isi — isi dalam borang bawah'],
+    ['Kod MSIC', !!s.msicCode, s.msicCode ? 'Sudah isi' : 'Belum isi — isi dalam borang bawah'],
+    ['No. pendaftaran SST (jika berdaftar)', !!s.sstNo, s.sstNo ? 'Sudah isi' : 'Kosongkan hanya jika tidak berdaftar SST'],
+    ['Kadar SST', true, Number(s.taxRate) > 0 ? s.taxRate + '%' : '0% — betul hanya jika tidak berdaftar SST'],
+    ['Jualan melebihi RM10,000', big.length === 0, big.length ? big.length + ' resit perlu e-invois individu, tidak boleh gabung' : 'Tiada — jualan biasa boleh e-invois gabungan bulanan'],
+    ['Jejak audit juruwang', a.auditCount > 0, a.auditCount + ' rekod audit terkini dalam app'],
+    ['Simpan rekod 7 tahun', true, 'Rekod dalam database kedai + sandaran — jangan padam sebelum 7 tahun']
+  ];
+  const missing = ready.filter(r => !r[1]);
+  host.innerHTML =
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">' +
+    [['Jualan Kasar', rm(a.gross)], ['Diskaun', rm(a.discount)], ['SST Dikutip', rm(a.tax)], ['Caj Perkhidmatan', rm(a.service)],
+     ['Jualan Bersih', rm(a.net)], ['Bilangan Resit', a.sales.length], ['Resit Batal', a.voided.length + ' (' + rm(a.voidTotal) + ')'],
+     ['Untung Kasar', rm(a.profit)], ['Invois', a.invCount + ' (' + rm(a.invTotal) + ')']]
+      .map(x => '<div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:16px;padding:14px;text-align:center"><small style="color:var(--muted)">' + x[0] + '</small><div style="font-size:19px;font-weight:900;color:#075985">' + x[1] + '</div></div>').join('') + '</div>' +
+    reportTable('📅 Tutup Hari (Z-Report) — Hari · Resit · SST · Jumlah', Object.keys(a.byDay).sort().map(d => [d, a.byDay[d].count + ' resit', rm(a.byDay[d].tax), rm(a.byDay[d].total)])) +
+    reportTable('💳 Kaedah Bayaran', Object.keys(a.byMethod).map(m => [m, rm(a.byMethod[m])])) +
+    reportTable('👤 Juruwang — Resit · Diskaun · Jumlah', Object.keys(a.byCashier).map(c => [c, a.byCashier[c].count + ' resit', rm(a.byCashier[c].discount), rm(a.byCashier[c].total)])) +
+    reportTable('✅ Kesediaan Audit LHDN', ready.map(r => [(r[1] ? '✅ ' : '⚠️ ') + r[0], r[2]])) +
+    auditInfoForm(s, missing) + '<p style="color:var(--muted);font-size:12px;margin-top:12px">Laporan ini dikira automatik dari rekod jualan ' + a.from + ' hingga ' + a.to + '. Fail e-invois MyInvois dijana dari menu Invois & LO; penghantaran ke portal LHDN dibuat oleh tokey.</p>';
+  const saveBtn = document.getElementById('auditSaveInfoBtn');
+  if (saveBtn) saveBtn.addEventListener('click', () => {
+    const g = id => document.getElementById(id).value.trim();
+    Object.assign(state.settings, { tinNo: g('audTin'), regNo: g('audReg'), msicCode: g('audMsic'), sstNo: g('audSst'), shopAddress: g('audAddr'), shopPhone: g('audPhone'), shopEmail: g('audEmail') });
+    saveLocalState();
+    queuePost({ action: 'saveSettings', settings: { tinNo: state.settings.tinNo, regNo: state.settings.regNo, msicCode: state.settings.msicCode, sstNo: state.settings.sstNo, shopAddress: state.settings.shopAddress, shopPhone: state.settings.shopPhone, shopEmail: state.settings.shopEmail } }, 'settings-audit');
+    showToast('Maklumat LHDN disimpan.'); renderAudit();
+  });
+  if (typeof auditLog === 'function') auditLog('LAPORAN_AUDIT', a.from + ' hingga ' + a.to, a.net);
+}
+function exportAuditCsv() {
+  const a = buildAudit();
+  const lines = [['LAPORAN AUDIT', a.from + ' hingga ' + a.to], [],
+    ['Jualan Kasar', a.gross.toFixed(2)], ['Diskaun', a.discount.toFixed(2)], ['SST Dikutip', a.tax.toFixed(2)],
+    ['Caj Perkhidmatan', a.service.toFixed(2)], ['Jualan Bersih', a.net.toFixed(2)], ['Bilangan Resit', a.sales.length],
+    ['Resit Batal', a.voided.length, a.voidTotal.toFixed(2)], ['Untung Kasar', a.profit.toFixed(2)], [],
+    ['HARI', 'RESIT', 'SST RM', 'JUMLAH RM'], ...Object.keys(a.byDay).sort().map(d => [d, a.byDay[d].count, a.byDay[d].tax.toFixed(2), a.byDay[d].total.toFixed(2)]), [],
+    ['KAEDAH BAYARAN', 'RM'], ...Object.keys(a.byMethod).map(m => [m, a.byMethod[m].toFixed(2)]), [],
+    ['JURUWANG', 'RESIT', 'DISKAUN RM', 'JUMLAH RM'], ...Object.keys(a.byCashier).map(c => [c, a.byCashier[c].count, a.byCashier[c].discount.toFixed(2), a.byCashier[c].total.toFixed(2)])];
+  const csv = '﻿' + lines.map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\n');
+  const el = document.createElement('a');
+  el.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  el.download = 'Laporan-Audit-' + a.from + '-' + a.to + '.csv'; el.click();
+}
+(function () {
+  const run = document.getElementById('auditRunBtn'); if (run) run.addEventListener('click', renderAudit);
+  const csv = document.getElementById('auditCsvBtn'); if (csv) csv.addEventListener('click', exportAuditCsv);
+  const pdf = document.getElementById('auditPdfBtn'); if (pdf) pdf.addEventListener('click', () => { renderAudit(); window.print(); });
+  document.querySelectorAll('[data-nav="audit"]').forEach(b => b.addEventListener('click', () => setTimeout(renderAudit, 60)));
+})();
+
+function auditInfoForm(s, missing) {
+  const f = (id, label, val, ph) => '<label style="flex:1;min-width:200px">' + label + '<input id="' + id + '" class="form-control" value="' + escHtml(val || '') + '" placeholder="' + ph + '" style="margin-top:5px"></label>';
+  return '<h4 style="margin:20px 0 6px">📝 Maklumat Wajib LHDN — ' + (missing.length ? '⚠️ ' + missing.length + ' belum lengkap, sila isi' : '✅ Lengkap') + '</h4>' +
+    '<div style="display:flex;gap:10px;flex-wrap:wrap">' +
+    f('audTin', 'No. TIN kedai', s.tinNo, 'cth C1234567890') + f('audReg', 'No. SSM (BRN)', s.regNo, '12 digit') +
+    f('audMsic', 'Kod MSIC', s.msicCode, 'cth 56101') + f('audSst', 'No. SST (jika ada)', s.sstNo, 'Kosong jika tiada') +
+    f('audAddr', 'Alamat perniagaan', s.shopAddress, 'Alamat berdaftar') + f('audPhone', 'No. telefon', s.shopPhone, 'cth 0123456789') +
+    f('audEmail', 'Emel perniagaan', s.shopEmail, 'cth kedai@email.com') +
+    '</div><button class="btn btn-primary" id="auditSaveInfoBtn" style="margin-top:12px">💾 Simpan Maklumat LHDN</button>' +
+    '<script>document.getElementById("auditSaveInfoBtn").addEventListener("click",function(){' +
+    'var g=function(id){return document.getElementById(id).value.trim();};' +
+    'Object.assign(state.settings,{tinNo:g("audTin"),regNo:g("audReg"),msicCode:g("audMsic"),sstNo:g("audSst"),shopAddress:g("audAddr"),shopPhone:g("audPhone"),shopEmail:g("audEmail")});' +
+    'saveLocalState();queuePost({action:"saveSettings",settings:{tinNo:state.settings.tinNo,regNo:state.settings.regNo,msicCode:state.settings.msicCode,sstNo:state.settings.sstNo,shopAddress:state.settings.shopAddress,shopPhone:state.settings.shopPhone,shopEmail:state.settings.shopEmail}},"settings-audit");' +
+    'showToast("Maklumat LHDN disimpan.");renderAudit();});<\/script>';
+}
+
+// v7.2 — AUDIT LHDN PUSAT: format siap isi + auto POS + lampiran + PDF QR
+const AUDIT_SECTIONS = [
+  { key:'perniagaan', title:'1. Maklumat Perniagaan & TIN', desc:'Identiti perniagaan untuk e-invois dan audit', fields:[
+    ['shopName','Nama perniagaan berdaftar'],['regNo','No. SSM (BRN)'],['tinNo','No. TIN LHDN'],['msicCode','Kod MSIC'],
+    ['shopAddress','Alamat perniagaan'],['shopPhone','No. telefon'],['shopEmail','Emel perniagaan'],['sstNo','No. SST (jika berdaftar)']] },
+  { key:'jualan', title:'2. Rekod Jualan & Resit', desc:'Auto kira dari jualan POS — semak sahaja', auto:true, fields:[['einvoiceConsolidated','E-invois gabungan bulanan dihantar? (Sudah/Belum)']] },
+  { key:'pembekal', title:'3. Invois Pembekal & Belian Stok', desc:'Belian untuk sokong kos dan stok', fields:[
+    ['purchaseTotal','Jumlah belian tempoh ini (RM)'],['purchaseCount','Bilangan invois pembekal'],['mainSupplier','Pembekal utama'],['supplierPayMethod','Kaedah bayaran pembekal']] },
+  { key:'bank', title:'4. Penyata Bank', desc:'Padanan jualan dengan duit masuk bank', fields:[
+    ['bankName','Nama bank'],['bankAccount','No. akaun perniagaan'],['bankMonth','Bulan penyata'],['bankInTotal','Jumlah duit masuk (RM)']] },
+  { key:'sst', title:'5. SST & Cukai', desc:'Pendaftaran, penyata dan bayaran cukai', fields:[
+    ['sstRegistered','Berdaftar SST? (Ya/Tidak)'],['sstRate','Kadar SST (%)'],['sstPeriod','Tempoh penyata SST-02'],['sstSubmitDate','Tarikh hantar penyata'],['sstPaid','Jumlah SST dibayar (RM)'],['taxYear','Tahun taksiran LHDN']] },
+  { key:'lain', title:'6. Dokumen Lain', desc:'Lesen, perjanjian sewa, gaji pekerja dan lain-lain', fields:[['otherNotes','Nota dokumen lain']] }
+];
+let AUDIT_FILES = null;
+function auditInfo() { state.settings = state.settings || {}; state.settings.auditInfo = state.settings.auditInfo || {}; return state.settings.auditInfo; }
+function auditFieldVal(k) { const s = state.settings || {}; return (s[k] !== undefined && s[k] !== '') ? s[k] : (auditInfo()[k] || ''); }
+async function loadAuditFiles(force) {
+  if (AUDIT_FILES && !force) return AUDIT_FILES;
+  try { const r = await apiPost({ action:'listAuditFiles' }); AUDIT_FILES = (r && r.ok) ? r.files : []; }
+  catch (_) { AUDIT_FILES = []; }
+  return AUDIT_FILES;
+}
+function auditThumb(f) {
+  const img = /\.(jpg|jpeg|png|gif|webp)$/i.test(f.name);
+  const label = img ? '🖼️' : (/\.pdf$/i.test(f.name) ? 'PDF' : '📄');
+  return '<div style="border:1px solid #bae6fd;border-radius:14px;overflow:hidden;min-width:128px;max-width:150px">' +
+    '<div style="height:76px;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:900;color:#fff;background:linear-gradient(150deg,#38bdf8,#0369a1)">' + label + '</div>' +
+    '<div style="padding:8px"><div style="font-weight:800;font-size:12px;word-break:break-all">' + escHtml(f.name.replace(/^[^_]+__/,'')) + '</div>' +
+    '<div style="color:#64748b;font-size:11px">' + Math.max(1,Math.round((f.size||0)/1024)) + ' KB</div>' +
+    '<div style="display:flex;gap:5px;margin-top:7px"><a href="' + f.url + '" target="_blank" style="flex:1;text-align:center;background:#f0f9ff;border-radius:8px;padding:6px;font-size:11px;font-weight:800">👁️ Buka</a>' +
+    '<button data-audit-del="' + f.id + '" style="flex:1;background:#fef2f2;border:0;border-radius:8px;padding:6px;font-size:11px;font-weight:800;color:#b91c1c">🗑️ Padam</button></div></div></div>';
+}
+function renderAudit() {
+  const box = document.getElementById('auditResult'); if (!box) return;
+  const a = buildAudit(), rm = n => 'RM ' + Number(n||0).toFixed(2);
+  const files = AUDIT_FILES || [];
+  let h = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0">' +
+    [['Jualan Kasar',rm(a.gross)],['Diskaun',rm(a.discount)],['SST Dikutip',rm(a.tax)],['Jualan Bersih',rm(a.net)],['Bilangan Resit',a.count],['Resit Batal',a.voidCount+' · '+rm(a.voidTotal)],['Untung Kasar',rm(a.profit)],['Invois',a.invoiceCount+' · '+rm(a.invoiceTotal)]]
+    .map(x=>'<div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:16px;padding:14px"><div style="color:#64748b;font-size:12px;font-weight:800">'+x[0]+'</div><div style="font-size:20px;font-weight:900">'+x[1]+'</div></div>').join('') + '</div>';
+  h += '<p style="color:#64748b;font-size:13px">Semua perkara audit dikumpul di sini: format siap isi, maklumat auto dari POS, lampiran fail setiap bahagian. Tekan <b>Jana PDF Laporan Lengkap</b> bila mahu hantar ke LHDN/akauntan. Rekod disimpan 7 tahun.</p>';
+  AUDIT_SECTIONS.forEach(sec => {
+    const secFiles = files.filter(f => f.section === sec.key);
+    const filled = sec.fields.filter(([k]) => String(auditFieldVal(k)).trim()).length;
+    const complete = sec.auto || filled === sec.fields.length;
+    h += '<div style="background:#fff;border:1px solid #bae6fd;border-radius:18px;padding:16px;margin-top:14px">' +
+      '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><b style="font-size:16px">' + sec.title + '</b><div style="color:#64748b;font-size:13px">' + sec.desc + '</div></div>' +
+      '<span style="height:fit-content;border-radius:99px;padding:6px 13px;font-weight:900;font-size:12px;background:' + (complete?'#dcfce7':'#fef3c7') + ';color:' + (complete?'#15803d':'#b45309') + '">' + (complete?'✅ Lengkap':'⚠️ '+filled+'/'+sec.fields.length+' diisi') + ' · ' + secFiles.length + ' fail</span></div>';
+    if (sec.auto) {
+      h += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:12px">' +
+        [['Tempoh',a.from+' – '+a.to],['Jualan kasar',rm(a.gross)],['SST dikutip',rm(a.tax)],['Jualan bersih',rm(a.net)],['Resit',a.count],['Resit batal',a.voidCount]]
+        .map(x=>'<label style="font-size:12px;font-weight:800">'+x[0]+'<div style="background:#f0fdf4;border:1px solid #86efac;border-radius:12px;padding:11px;margin-top:5px;color:#15803d">'+x[1]+'</div></label>').join('') + '</div>';
+    }
+    h += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:12px">' +
+      sec.fields.map(([k,label]) => '<label style="font-size:12px;font-weight:800">' + label + '<input data-audit-field="' + k + '" class="form-control" value="' + escHtml(auditFieldVal(k)) + '" style="margin-top:5px"></label>').join('') + '</div>';
+    if (secFiles.length) h += '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">' + secFiles.map(auditThumb).join('') + '</div>';
+    h += '<label style="display:block;margin-top:12px;border:2px dashed #0284c7;background:#f0f9ff;border-radius:14px;padding:13px;text-align:center;color:#075985;font-weight:800;cursor:pointer">⬆️ Upload Fail Lampiran<input type="file" multiple data-audit-upload="' + sec.key + '" style="display:none"></label></div>';
+  });
+  h += '<button class="btn btn-primary" id="auditSaveAllBtn" style="margin-top:16px">💾 Simpan Semua Maklumat Audit</button> ' +
+       '<button class="btn btn-primary" id="auditPdfFullBtn" style="margin-top:16px;background:linear-gradient(135deg,#0284c7,#7c3aed)">📄 Jana PDF Laporan Lengkap</button>';
+  box.innerHTML = h;
+  box.querySelectorAll('[data-audit-upload]').forEach(inp => inp.addEventListener('change', async () => {
+    for (const file of inp.files) {
+      if (file.size > 15*1024*1024) { showToast('Fail ' + file.name + ' melebihi 15 MB, langkau.'); continue; }
+      showToast('Upload ' + file.name + '…');
+      const dataUrl = await new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(file); });
+      const r = await apiPost({ action:'uploadAuditFile', section: inp.dataset.auditUpload, name: file.name, mime: file.type, dataUrl });
+      if (!r || !r.ok) showToast('Upload gagal: ' + ((r && r.error) || 'tiada sambungan'));
+    }
+    await loadAuditFiles(true); renderAudit(); showToast('Lampiran audit dikemas kini.');
+  }));
+  box.querySelectorAll('[data-audit-del]').forEach(b => b.addEventListener('click', async () => {
+    if (!confirm('Padam lampiran ini?')) return;
+    await apiPost({ action:'deleteAuditFile', fileId: b.dataset.auditDel });
+    await loadAuditFiles(true); renderAudit();
+  }));
+  document.getElementById('auditSaveAllBtn').addEventListener('click', () => {
+    const info = auditInfo();
+    box.querySelectorAll('[data-audit-field]').forEach(i => { info[i.dataset.auditField] = i.value.trim(); });
+    ['shopName','regNo','tinNo','msicCode','shopAddress','shopPhone','shopEmail','sstNo'].forEach(k => { if (info[k] !== undefined) state.settings[k] = info[k]; });
+    saveLocalState();
+    queuePost({ action:'saveSettings', settings:{ auditInfo: info, shopName:state.settings.shopName, regNo:state.settings.regNo, tinNo:state.settings.tinNo, msicCode:state.settings.msicCode, shopAddress:state.settings.shopAddress, shopPhone:state.settings.shopPhone, shopEmail:state.settings.shopEmail, sstNo:state.settings.sstNo } }, 'settings-audit');
+    if (typeof logAudit === 'function') logAudit('LAPORAN_AUDIT', 'Maklumat audit disimpan');
+    showToast('Semua maklumat audit disimpan.'); renderAudit();
+  });
+  document.getElementById('auditPdfFullBtn').addEventListener('click', printAuditPdf);
+  if (!AUDIT_FILES) loadAuditFiles().then(renderAudit);
+}
+function printAuditPdf() {
+  const a = buildAudit(), rm = n => 'RM ' + Number(n||0).toFixed(2), s = state.settings || {};
+  const files = AUDIT_FILES || [];
+  const secHtml = AUDIT_SECTIONS.map(sec => {
+    let rows = '';
+    if (sec.auto) rows += [['Tempoh',a.from+' – '+a.to],['Jualan kasar',rm(a.gross)],['Diskaun',rm(a.discount)],['SST dikutip',rm(a.tax)],['Caj perkhidmatan',rm(a.service)],['Jualan bersih',rm(a.net)],['Bilangan resit',a.count],['Resit batal',a.voidCount+' · '+rm(a.voidTotal)],['Untung kasar',rm(a.profit)],['Invois',a.invoiceCount+' · '+rm(a.invoiceTotal)]]
+      .map(x=>'<tr><td>'+x[0]+'</td><td><b>'+x[1]+'</b></td></tr>').join('');
+    rows += sec.fields.map(([k,label]) => '<tr><td>' + label + '</td><td><b>' + escHtml(auditFieldVal(k) || '—') + '</b></td></tr>').join('');
+    return '<h2>' + sec.title + '</h2><table>' + rows + '</table>';
+  }).join('');
+  const dayRows = Object.keys(a.byDay||{}).sort().map(d=>'<tr><td>'+d+'</td><td>'+a.byDay[d].count+'</td><td>'+rm(a.byDay[d].tax)+'</td><td>'+rm(a.byDay[d].total)+'</td></tr>').join('');
+  const qrCards = files.map(f => {
+    const sec = AUDIT_SECTIONS.find(x=>x.key===f.section);
+    return '<div class="qr"><img width="170" height="170" src="https://api.qrserver.com/v1/create-qr-code/?size=340x340&margin=8&data=' + encodeURIComponent(f.url) + '">' +
+      '<div class="qn">' + escHtml(f.name.replace(/^[^_]+__/,'')) + '</div><div class="qs">' + (sec?sec.title:f.section) + '</div>' +
+      '<div class="qd">' + Math.max(1,Math.round((f.size||0)/1024)) + ' KB</div><div class="scan">Imbas untuk buka fail</div></div>';
+  }).join('');
+  const w = window.open('', '_blank');
+  w.document.write('<html><head><title>Laporan Audit LHDN</title><style>body{font-family:Arial;color:#0c2d48;margin:36px}h1{margin:0}h2{margin:26px 0 8px;color:#075985}table{width:100%;border-collapse:collapse}td,th{border:1px solid #bae6fd;padding:8px;text-align:left}.qrgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}.qr{border:1.5px solid #bae6fd;border-radius:16px;padding:18px 10px;text-align:center;break-inside:avoid}.qn{font-weight:900;font-size:13px;word-break:break-all;margin-top:10px}.qs{color:#0369a1;font-weight:800;font-size:12px}.qd{color:#64748b;font-size:11px}.scan{background:#f0f9ff;color:#075985;border-radius:99px;padding:5px;font-size:11px;font-weight:800;margin-top:8px}@media print{body{margin:14mm}}</style></head><body>' +
+    '<h1>Laporan Audit LHDN</h1><p><b>' + escHtml(s.shopName || CURRENT_SHOP_ID) + '</b> · Tempoh ' + a.from + ' – ' + a.to + ' · Dijana ' + new Date().toLocaleString('ms-MY') + '</p>' +
+    secHtml + '<h2>Pecahan Jualan Ikut Hari (Z-Report)</h2><table><tr><th>Tarikh</th><th>Resit</th><th>SST</th><th>Jumlah</th></tr>' + dayRows + '</table>' +
+    '<h2>Lampiran Audit (' + files.length + ' fail)</h2>' + (files.length ? '<div class="qrgrid">' + qrCards + '</div>' : '<p>Tiada lampiran.</p>') +
+    '<p style="color:#64748b;font-size:12px;margin-top:24px">Setiap QR membuka fail asal lampiran. Rekod perniagaan disimpan 7 tahun.</p>' +
+    '<script>window.onload=function(){setTimeout(function(){window.print()},600)}<\/script></body></html>');
+  w.document.close();
+}

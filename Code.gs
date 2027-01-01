@@ -24,7 +24,7 @@ const DB_SCHEMAS = {
     'status', 'expiryDate', 'ownerPassword', 'paperSize', 'taxRate',
     'serviceRate', 'tableCount', 'receiptFooter', 'qrImage', 'isSetupDone', 'createdAt',
     'regNo', 'shopEmail', 'bankName', 'bankAccount', 'bankHolder',
-    'invoicePrefix', 'paymentTermsDays', 'signatoryName', 'signatoryTitle', 'navHidden', 'folderId', 'spreadsheetId', 'staffJson', 'duitnowPayload', 'tinNo', 'msicCode', 'shopToken', 'suppliersJson', 'promosJson', 'loyaltyJson'
+    'invoicePrefix', 'paymentTermsDays', 'signatoryName', 'signatoryTitle', 'navHidden', 'folderId', 'spreadsheetId', 'staffJson', 'duitnowPayload', 'tinNo', 'msicCode', 'shopToken', 'suppliersJson', 'promosJson', 'loyaltyJson', 'sstNo', 'auditJson'
   ],
   'Products': [
     'shopId', 'id', 'barcode', 'name', 'category', 'costPrice', 'price', 'stock', 'minStock', 'icon'
@@ -289,6 +289,12 @@ function doPost(e) {
         return handleRotateToken(body);
       case 'updateShopStatus':
         return handleUpdateShopStatus(body);
+      case 'uploadAuditFile':
+        return handleUploadAuditFile(shopId, body);
+      case 'listAuditFiles':
+        return handleListAuditFiles(shopId);
+      case 'deleteAuditFile':
+        return handleDeleteAuditFile(shopId, body.fileId);
       case 'saveSettings':
         return handleSaveSettings(shopId, body.settings || {});
       case 'saveProduct':
@@ -510,6 +516,8 @@ function handleGetShopData(shopId) {
       duitnowPayload: shop.duitnowPayload || '',
       tinNo: shop.tinNo || '',
       msicCode: shop.msicCode || '',
+      sstNo: shop.sstNo || '',
+      auditInfo: safeJsonParse(shop.auditJson, {}),
       suppliers: safeJsonParse(shop.suppliersJson, []),
       promos: safeJsonParse(shop.promosJson, []),
       loyalty: safeJsonParse(shop.loyaltyJson, {}),
@@ -660,6 +668,8 @@ function handleSaveSettings(shopId, s) {
   if (s.suppliers !== undefined) sh.getRange(row, 35).setValue(JSON.stringify(s.suppliers || []));
   if (s.promos !== undefined) sh.getRange(row, 36).setValue(JSON.stringify(s.promos || []));
   if (s.loyalty !== undefined) sh.getRange(row, 37).setValue(JSON.stringify(s.loyalty || {}));
+  if (s.sstNo !== undefined) sh.getRange(row, 38).setValue(s.sstNo);
+  if (s.auditInfo !== undefined) sh.getRange(row, 39).setValue(JSON.stringify(s.auditInfo || {}));
 
   return { ok: true };
 }
@@ -1123,4 +1133,42 @@ function handleEnableDailyBackup() {
     ScriptApp.newTrigger('dailyBackupAllShops').timeBased().everyDays(1).atHour(2).create();
   }
   return { ok: true };
+}
+
+// v7.2 — Lampiran Audit LHDN dalam folder kedai sendiri
+function auditFolder(shopId) {
+  const shopRow = findShopRow(shopId);
+  if (!shopRow || !shopRow.folderId) throw new Error('Folder kedai tidak ditemui.');
+  const shopFolder = DriveApp.getFolderById(String(shopRow.folderId));
+  const subs = shopFolder.getFoldersByName('Lampiran Audit');
+  return subs.hasNext() ? subs.next() : shopFolder.createFolder('Lampiran Audit');
+}
+function handleUploadAuditFile(shopId, body) {
+  const folder = auditFolder(shopId);
+  const section = String(body.section || 'umum').replace(/[^A-Za-z0-9-]/g, '');
+  const name = section + '__' + String(body.name || 'fail').replace(/[\\/]/g, '-');
+  const base64 = String(body.dataUrl || '').split('base64,')[1];
+  if (!base64) return { ok: false, error: 'Fail kosong.' };
+  const blob = Utilities.newBlob(Utilities.base64Decode(base64), body.mime || 'application/octet-stream', name);
+  const file = folder.createFile(blob);
+  return { ok: true, file: { id: file.getId(), name: file.getName(), url: file.getUrl(), size: file.getSize(), section: section } };
+}
+function handleListAuditFiles(shopId) {
+  const folder = auditFolder(shopId);
+  const files = [];
+  const it = folder.getFiles();
+  while (it.hasNext()) {
+    const f = it.next();
+    const name = f.getName();
+    files.push({ id: f.getId(), name: name, url: f.getUrl(), size: f.getSize(),
+      section: name.indexOf('__') > 0 ? name.split('__')[0] : 'umum',
+      date: f.getDateCreated().toISOString() });
+  }
+  return { ok: true, files: files };
+}
+function handleDeleteAuditFile(shopId, fileId) {
+  const folder = auditFolder(shopId);
+  const it = folder.getFiles();
+  while (it.hasNext()) { const f = it.next(); if (f.getId() === fileId) { f.setTrashed(true); return { ok: true }; } }
+  return { ok: false, error: 'Fail tidak ditemui.' };
 }
