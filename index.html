@@ -8,7 +8,7 @@
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#123a6b" />
   <script>try{var _t=JSON.parse(localStorage.getItem("POS_THEME_V41")||"null");document.documentElement.dataset.design=String((_t&&_t.design)||1);}catch(e){document.documentElement.dataset.design="1";}</script>
-  <link rel="stylesheet" href="style.css?v=4.1" />
+  <link rel="stylesheet" href="style.css?v=4.2" />
 </head>
 <body>
   <!-- TOPBAR TEMA FORMAL v4.1 -->
@@ -26,19 +26,19 @@
     </div>
 
     <nav class="nav-tabs">
-      <button class="nav-btn active" data-view="posView">🛒 Jualan (POS)</button>
-      <button class="nav-btn" data-view="waiterView" id="navWaiterBtn">🍽️ Pelayan (Meja)</button>
-      <button class="nav-btn" data-view="kdsView" id="navKdsBtn">👨‍🍳 Dapur (KDS) <span id="kdsBadge"></span></button>
-      <button class="nav-btn" id="openPurchaseNavBtn">📦 Belian Stok</button>
-      <button class="nav-btn" id="openInvoiceNavBtn">🧾 Invois & LO</button>
-      <button class="nav-btn" data-view="reportView">📊 Laporan & Untung</button>
-      <button class="nav-btn" id="openOwnerNavBtn">🏪 Urus Kedai</button>
-      <button class="nav-btn" id="openMasterNavBtn">🔐 Master Admin</button>
+      <button class="nav-btn active" data-view="posView" data-nav="pos">🛒 Jualan (POS)</button>
+      <button class="nav-btn" data-view="waiterView" id="navWaiterBtn" data-nav="waiter">🍽️ Pelayan (Meja)</button>
+      <button class="nav-btn" data-view="kdsView" id="navKdsBtn" data-nav="kds">👨‍🍳 Dapur (KDS) <span id="kdsBadge"></span></button>
+      <button class="nav-btn" id="openPurchaseNavBtn" data-nav="purchase">📦 Belian Stok</button>
+      <button class="nav-btn" id="openInvoiceNavBtn" data-nav="invoice">🧾 Invois & LO</button>
+      <button class="nav-btn" data-view="reportView" data-nav="report">📊 Laporan & Untung</button>
+      <button class="nav-btn" id="openOwnerNavBtn" data-nav="owner">🏪 Urus Kedai</button>
+      <button class="nav-btn" id="openMasterNavBtn" data-nav="master">🔐 Master Admin</button>
     </nav>
 
     <div style="display:flex;align-items:center;gap:8px;">
       <span id="syncStatusPill" class="sync-pill offline">⚡ Mod Lokal</span>
-      <button class="btn btn-outline" style="padding:7px 11px;font-size:12px;" id="openThemeBtn" title="Pilih design dan warna tema">🎨 Tema</button>
+      <button class="btn btn-outline" style="padding:7px 11px;font-size:12px;" id="openThemeBtn" data-nav="theme" title="Pilih design dan warna tema">🎨 Tema</button>
       <button class="btn btn-outline" style="padding:7px 11px;font-size:12px;" id="manualSyncBtn" title="Segerak Google Sheets">🔄 Sync</button>
     </div>
   </header>
@@ -715,6 +715,24 @@
         </div>
       </div>
     </div>
+
+    <div class="card-box" style="margin-top:16px;">
+      <h3>👁️ Kawalan Butang Juruwang</h3>
+      <p style="color:var(--muted);font-weight:600;font-size:13px;line-height:1.6;">
+        Master Admin sahaja boleh tetapkan butang mana yang juruwang nampak di bahagian atas app kedai ini.
+        Tetapan disimpan dalam database kedai dan segerak ke semua peranti.
+        Semasa Master Admin log masuk, semua butang dipapar semula.
+        Jika butang Master Admin disembunyikan, ketik logo <strong>POS</strong> sebanyak 5 kali untuk masuk semula.
+      </p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-outline" id="navPresetCashierBtn">🛒 Mod Juruwang Sahaja</button>
+        <button class="btn btn-outline" id="navPresetFnbBtn">🍽️ Juruwang + Pelayan + Dapur</button>
+        <button class="btn btn-outline" id="navPresetAllBtn">👁️ Papar Semua Butang</button>
+      </div>
+      <div id="navControlList" class="nav-control-list"></div>
+      <p id="navControlNote" style="color:var(--muted);font-weight:700;font-size:12.5px;"></p>
+      <button class="btn btn-success" id="saveNavControlBtn" style="font-size:14px;padding:12px;">💾 Simpan Kawalan Butang Juruwang</button>
+    </div>
   </section>
 
   <!-- MODAL: WIZARD SETUP PANTAS KEDAI BARU (MEMERLUKAN PASSWORD OWNER) -->
@@ -892,6 +910,6 @@
   <div id="printArea"></div>
   <div id="toast" class="toast"></div>
 
-  <script src="app.js?v=4.1"></script>
+  <script src="app.js?v=4.2"></script>
 </body>
 </html>

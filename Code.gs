@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * UNIVERSAL POS 3D PRO v4.0 (SAAS MULTI-KEDAI + BELIAN STOK + INVOIS/LO)
+ * UNIVERSAL POS 3D PRO v4.2 (SAAS MULTI-KEDAI + BELIAN STOK + INVOIS/LO)
  * =========================================================================
  * Pangkalan Data Utama: Google Sheets
  *
@@ -24,7 +24,7 @@ const DB_SCHEMAS = {
     'status', 'expiryDate', 'ownerPassword', 'paperSize', 'taxRate',
     'serviceRate', 'tableCount', 'receiptFooter', 'qrImage', 'isSetupDone', 'createdAt',
     'regNo', 'shopEmail', 'bankName', 'bankAccount', 'bankHolder',
-    'invoicePrefix', 'paymentTermsDays', 'signatoryName', 'signatoryTitle'
+    'invoicePrefix', 'paymentTermsDays', 'signatoryName', 'signatoryTitle', 'navHidden'
   ],
   'Products': [
     'shopId', 'id', 'barcode', 'name', 'category', 'costPrice', 'price', 'stock', 'minStock', 'icon'
@@ -93,7 +93,7 @@ function setupDatabase() {
       'No. 12, Jalan Utama, Selama, Perak', 'AKTIF', '2099-12-31',
       '888888', '80', 0, 0, 12, 'Terima kasih! Sila datang lagi.', '', true,
       new Date().toISOString(),
-      '', '', '', '', '', 'INV', 30, '', 'Pengurus / Pemilik Perniagaan'
+      '', '', '', '', '', 'INV', 30, '', 'Pengurus / Pemilik Perniagaan', '[]'
     ]);
   }
 }
@@ -390,6 +390,7 @@ function handleGetShopData(shopId) {
       paymentTermsDays: shop.paymentTermsDays === '' || shop.paymentTermsDays === undefined ? 30 : Number(shop.paymentTermsDays) || 0,
       signatoryName: shop.signatoryName || '',
       signatoryTitle: shop.signatoryTitle || 'Pengurus / Pemilik Perniagaan',
+      navHidden: safeJsonParse(shop.navHidden, []),
       isSetupDone: shop.isSetupDone === true || String(shop.isSetupDone).toUpperCase() === 'TRUE'
     },
     products: products,
@@ -470,7 +471,7 @@ function handleRegisterShop(body) {
     '',
     false,
     new Date().toISOString(),
-    '', '', '', '', '', 'INV', 30, '', 'Pengurus / Pemilik Perniagaan'
+    '', '', '', '', '', 'INV', 30, '', 'Pengurus / Pemilik Perniagaan', '[]'
   ]);
 
   const prodSheet = getSheetSafe('Products');
@@ -523,6 +524,7 @@ function handleSaveSettings(shopId, s) {
   if (s.paymentTermsDays !== undefined) sh.getRange(row, 24).setValue(s.paymentTermsDays);
   if (s.signatoryName !== undefined) sh.getRange(row, 25).setValue(s.signatoryName);
   if (s.signatoryTitle !== undefined) sh.getRange(row, 26).setValue(s.signatoryTitle);
+  if (s.navHidden !== undefined) sh.getRange(row, 27).setValue(JSON.stringify(Array.isArray(s.navHidden) ? s.navHidden : []));
 
   return { ok: true };
 }

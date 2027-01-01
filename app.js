@@ -42,6 +42,7 @@ const DEFAULT_STATE = {
     paymentTermsDays: 30,
     signatoryName: '',
     signatoryTitle: 'Pengurus / Pemilik Perniagaan',
+    navHidden: [],
     ownerPassword: '888888',
     qrImage: '',
     isSetupDone: true
@@ -273,6 +274,7 @@ function verifyPin() {
   if (pendingAuthMode === 'master') {
     if (entered === MASTER_ADMIN_PASS) {
       isMasterUnlocked = true;
+      if (typeof applyNavVisibility === 'function') setTimeout(applyNavVisibility, 0);
       ok = true;
     }
   } else {
@@ -331,6 +333,7 @@ function switchView(viewId) {
   if (viewId === 'masterView') {
     initMasterFormDefaults();
     loadSaasShopsList();
+    if (typeof renderNavControl === 'function') { navHiddenDraft = null; renderNavControl(); }
   }
 }
 
@@ -347,6 +350,7 @@ document.getElementById('lockOwnerBtn').addEventListener('click', () => {
 });
 document.getElementById('lockMasterBtn').addEventListener('click', () => {
   isMasterUnlocked = false;
+  if (typeof applyNavVisibility === 'function') applyNavVisibility();
   switchView('posView');
   showToast('Akses Master Admin dikunci.');
 });
@@ -1294,6 +1298,7 @@ function refreshAllUI() {
   document.getElementById('headerShopName').textContent = state.settings.shopName;
   document.getElementById('headerShopId').textContent = CURRENT_SHOP_ID;
   applyShopTypeUI();
+  try { applyNavVisibility(); } catch (_) {}
   renderCategories();
   renderProducts();
   renderCart();
@@ -2087,3 +2092,133 @@ document.getElementById('closeThemeBtn').addEventListener('click', () => {
   document.getElementById('themeModal').classList.remove('open');
 });
 applyTheme(currentTheme.design, currentTheme.color, false);
+
+
+// =========================================================================
+// v4.2 — KAWALAN BUTANG JURUWANG (Master Admin sahaja)
+// Master Admin pilih butang mana dipapar/disembunyi daripada juruwang.
+// Tetapan disimpan dalam database kedai (segerak semua peranti).
+// Semasa Master Admin log masuk, semua butang dipapar semula.
+// Jika butang Master Admin disembunyikan, ketik logo POS 5 kali untuk masuk.
+// =========================================================================
+const NAV_BUTTONS = [
+  { key: 'pos', label: '🛒 Jualan (POS)', view: 'posView' },
+  { key: 'waiter', label: '🍽️ Pelayan (Meja)', view: 'waiterView' },
+  { key: 'kds', label: '👨‍🍳 Dapur (KDS)', view: 'kdsView' },
+  { key: 'purchase', label: '📦 Belian Stok', view: 'purchaseView' },
+  { key: 'invoice', label: '🧾 Invois & LO', view: 'invoiceView' },
+  { key: 'report', label: '📊 Laporan & Untung', view: 'reportView' },
+  { key: 'owner', label: '🏪 Urus Kedai', view: 'ownerView' },
+  { key: 'master', label: '🔐 Master Admin', view: 'masterView' },
+  { key: 'theme', label: '🎨 Tema', view: null }
+];
+let navHiddenDraft = null;
+
+function getNavHidden() {
+  const raw = state.settings.navHidden;
+  const list = Array.isArray(raw) ? raw : [];
+  return list.filter(k => NAV_BUTTONS.some(b => b.key === k));
+}
+
+function applyNavVisibility() {
+  const hidden = getNavHidden();
+  NAV_BUTTONS.forEach(b => {
+    const el = document.querySelector('[data-nav="' + b.key + '"]');
+    if (!el) return;
+    const hide = !isMasterUnlocked && hidden.includes(b.key);
+    el.style.display = hide ? 'none' : '';
+  });
+  // Jenis perniagaan bukan F&B: Pelayan/Dapur kekal disembunyi
+  applyShopTypeUI();
+  if (!isMasterUnlocked) {
+    NAV_BUTTONS.forEach(b => {
+      if (hidden.includes(b.key)) {
+        const el = document.querySelector('[data-nav="' + b.key + '"]');
+        if (el) el.style.display = 'none';
+      }
+    });
+  }
+  // Jika paparan semasa disembunyikan, pindah ke paparan pertama yang dipapar
+  if (!isMasterUnlocked) {
+    const active = document.querySelector('.view-section.active');
+    const activeBtn = active && NAV_BUTTONS.find(b => b.view === active.id);
+    if (activeBtn && hidden.includes(activeBtn.key)) {
+      const first = NAV_BUTTONS.find(b => b.view && !hidden.includes(b.key));
+      if (first) switchView(first.view);
+    }
+  }
+}
+
+function renderNavControl() {
+  const wrap = document.getElementById('navControlList');
+  if (!wrap) return;
+  if (!navHiddenDraft) navHiddenDraft = getNavHidden();
+  wrap.innerHTML = NAV_BUTTONS.map(b => {
+    const shown = !navHiddenDraft.includes(b.key);
+    return '<div class="nav-control-row">' +
+      '<span class="nav-control-label">' + b.label + '</span>' +
+      '<button type="button" class="nav-toggle ' + (shown ? 'on' : 'off') + '" data-nav-toggle="' + b.key + '">' +
+      (shown ? '👁️ Papar' : '🙈 Sembunyi') + '</button></div>';
+  }).join('');
+  wrap.querySelectorAll('[data-nav-toggle]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.navToggle;
+      if (navHiddenDraft.includes(key)) {
+        navHiddenDraft = navHiddenDraft.filter(k => k !== key);
+      } else {
+        const visibleViews = NAV_BUTTONS.filter(b => b.view && b.key !== key && !navHiddenDraft.includes(b.key));
+        if (NAV_BUTTONS.find(b => b.key === key).view && visibleViews.length === 0) {
+          showToast('Sekurang-kurangnya satu butang paparan mesti dipapar.');
+          return;
+        }
+        navHiddenDraft = [...navHiddenDraft, key];
+      }
+      renderNavControl();
+    });
+  });
+  const note = document.getElementById('navControlNote');
+  if (note) {
+    const hiddenCount = navHiddenDraft.length;
+    note.textContent = hiddenCount === 0
+      ? 'Semua butang dipapar kepada juruwang.'
+      : hiddenCount + ' butang akan disembunyikan daripada juruwang selepas disimpan.';
+  }
+}
+
+function setNavPreset(preset) {
+  if (preset === 'cashier') navHiddenDraft = ['waiter', 'kds', 'purchase', 'invoice', 'report', 'owner', 'master', 'theme'];
+  else if (preset === 'fnb') navHiddenDraft = ['purchase', 'invoice', 'report', 'owner', 'master', 'theme'];
+  else navHiddenDraft = [];
+  renderNavControl();
+}
+
+async function saveNavControl() {
+  state.settings.navHidden = [...(navHiddenDraft || getNavHidden())];
+  saveLocalState();
+  applyNavVisibility();
+  try {
+    await apiPost({ action: 'saveSettings', settings: { navHidden: state.settings.navHidden } });
+    showToast('✅ Kawalan butang juruwang disimpan & disegerak ke semua peranti.');
+  } catch (_) {
+    showToast('Tetapan disimpan dalam peranti ini. Segerak akan cuba lagi kemudian.');
+  }
+}
+
+document.getElementById('navPresetCashierBtn').addEventListener('click', () => setNavPreset('cashier'));
+document.getElementById('navPresetFnbBtn').addEventListener('click', () => setNavPreset('fnb'));
+document.getElementById('navPresetAllBtn').addEventListener('click', () => setNavPreset('all'));
+document.getElementById('saveNavControlBtn').addEventListener('click', saveNavControl);
+
+// Laluan rahsia Master Admin jika butangnya disembunyikan: ketik logo 5 kali
+let logoTapCount = 0;
+let logoTapTimer = null;
+document.querySelector('.brand-logo').addEventListener('click', () => {
+  logoTapCount += 1;
+  clearTimeout(logoTapTimer);
+  logoTapTimer = setTimeout(() => { logoTapCount = 0; }, 2000);
+  if (logoTapCount >= 5) {
+    logoTapCount = 0;
+    requireAuth('master', () => { applyNavVisibility(); switchView('masterView'); });
+  }
+});
+applyNavVisibility();

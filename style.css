@@ -1181,3 +1181,14 @@ html[data-design] .cart-context-bar { background: var(--surface-soft); color: va
 .theme-design-grid, .theme-color-grid { gap:8px; }
 .theme-design-card .mini { height:30px; }
 .theme-section-note { font-size:12px; }
+
+/* v4.2 Kawalan Butang Juruwang */
+.nav-control-list { display:flex; flex-direction:column; gap:8px; }
+.nav-control-row { display:flex; justify-content:space-between; align-items:center; gap:12px;
+  background:var(--surface-soft); border:1px solid var(--border); border-radius:12px; padding:10px 12px; }
+.nav-control-label { font-weight:800; font-size:14px; color:var(--text); }
+.nav-toggle { border:none; cursor:pointer; font-family:inherit; font-weight:900; font-size:13px;
+  padding:10px 16px; border-radius:999px; min-width:128px; }
+.nav-toggle.on { background:linear-gradient(145deg,#34d399,#059669); color:#fff; }
+.nav-toggle.off { background:linear-gradient(145deg,#f87171,#dc2626); color:#fff; }
+.brand-logo { cursor:pointer; user-select:none; }
