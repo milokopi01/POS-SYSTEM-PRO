@@ -2943,7 +2943,7 @@ function initOwnerLink() {
 }
 initOwnerLink();
 applyUserLinkLock();
-setInterval(applyUserLinkLock, 5000);
+setInterval(applyUserLinkLock, 800);
 
 // =========================================================================
 // v4.9 — POSTER QR setiap pembeli (dalam app + panel pemilik)
@@ -4302,3 +4302,11 @@ function printAuditPdf() {
     '<script>window.onload=function(){setTimeout(function(){window.print()},600)}<\/script></body></html>');
   w.document.close();
 }
+
+// v7.2.1 — kunci link pengguna serta-merta (CSS), Audit tokey sahaja
+(function(){ if (typeof IS_USER_LINK==='undefined' || !IS_USER_LINK) return;
+  const st=document.createElement('style');
+  st.textContent='body:not(.master-unlocked) [data-nav="purchase"],body:not(.master-unlocked) [data-nav="invoice"],body:not(.master-unlocked) [data-nav="report"],body:not(.master-unlocked) [data-nav="audit"],body:not(.master-unlocked) [data-nav="owner"],body:not(.master-unlocked) [data-nav="master"],body:not(.master-unlocked) [data-nav="theme"]{display:none!important}';
+  document.head.appendChild(st);
+  setInterval(()=>{ document.body.classList.toggle('master-unlocked', typeof isMasterUnlocked!=='undefined' && !!isMasterUnlocked); },500);
+})();
