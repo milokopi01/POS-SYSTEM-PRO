@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * UNIVERSAL POS 3D PRO v4.5 (SAAS MULTI-KEDAI + BELIAN STOK + INVOIS/LO)
+ * UNIVERSAL POS 3D PRO v4.5.1 (SAAS MULTI-KEDAI + BELIAN STOK + INVOIS/LO)
  * =========================================================================
  * Pangkalan Data Utama: Google Sheets
  *
@@ -80,6 +80,10 @@ function ensureSheetSchema(sh, headers) {
 
 function setupDatabase() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
+
+  // Cipta folder bukti resit sekali gus supaya kebenaran Drive diluluskan
+  // semasa setup dalam editor (tanpa ini simpan gambar bukti akan gagal senyap).
+  try { getProofFolder(); } catch (e) {}
 
   const schemas = DB_SCHEMAS;
 
@@ -640,6 +644,11 @@ function handleClearTable(shopId, tableName) {
   const t = tblRows.find(x => String(x.shopId || '').trim().toUpperCase() === shopId && String(x.tableName) === String(tableName));
   if (t) tblSh.deleteRow(t._row);
   return { ok: true };
+}
+
+function getProofFolder() {
+  const folders = DriveApp.getFoldersByName('POS-SYSTEM-PRO Resit Bukti');
+  return folders.hasNext() ? folders.next() : DriveApp.createFolder('POS-SYSTEM-PRO Resit Bukti');
 }
 
 function saveProofImage(shopId, receiptNo, proofDataUrl) {
