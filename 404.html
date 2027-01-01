@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<title>POS-SYSTEM-PRO</title>
+<script>
+// Link pendek setiap kedai: /POS-SYSTEM-PRO/KOD-KEDAI -> app kedai itu
+(function () {
+  var parts = location.pathname.split('/').filter(Boolean);
+  var code = (parts[parts.length - 1] || '').toUpperCase();
+  var base = '/' + (parts[0] || 'POS-SYSTEM-PRO') + '/';
+  if (code && code !== 'PEMILIK') {
+    location.replace(base + '?kedai=' + encodeURIComponent(code));
+  } else if (code === 'PEMILIK') {
+    location.replace(base + '?pemilik=1');
+  } else {
+    location.replace(base);
+  }
+})();
+</script>
+</head>
+<body></body>
+</html>

@@ -2820,7 +2820,7 @@ async function ownerLoadShops() {
       '<div class="owner-row"><button class="btn btn-outline" data-owner-add="' + escHtml(s.shopId) + '|1">+1 Bulan</button>' +
       '<button class="btn btn-outline" data-owner-add="' + escHtml(s.shopId) + '|12">+1 Tahun</button>' +
       '<button class="btn btn-outline" data-owner-status="' + escHtml(s.shopId) + '|' + (active ? 'GANTUNG' : 'AKTIF') + '">' + (active ? 'Gantung' : 'Aktifkan') + '</button></div>' +
-      '<div class="owner-link">' + escHtml(shopUserLink(s.shopId)) + '</div>' +
+      '<div class="owner-link">' + escHtml(shopShortLink(s.shopId)) + '</div>' +
       '<div class="owner-row"><button class="btn btn-outline" data-owner-copy="' + escHtml(s.shopId) + '">📋 Salin Link</button>' +
       '<button class="btn btn-success" data-owner-poster="' + escHtml(s.shopId) + '|' + escHtml(s.shopName || s.shopId) + '">🖨️ Poster QR</button></div></div>';
   }).join('') || '<p class="muted">Tiada kedai.</p>';
@@ -2852,8 +2852,8 @@ async function ownerLoadShops() {
     openQrPoster(code, name);
   }));
   list.querySelectorAll('[data-owner-copy]').forEach(b => b.addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(shopUserLink(b.dataset.ownerCopy)); showToast('Link pengguna disalin.'); }
-    catch (_) { showToast(shopUserLink(b.dataset.ownerCopy)); }
+    try { await navigator.clipboard.writeText(shopShortLink(b.dataset.ownerCopy)); showToast('Link pengguna disalin.'); }
+    catch (_) { showToast(shopShortLink(b.dataset.ownerCopy)); }
   }));
 }
 function initOwnerLink() {
@@ -2895,7 +2895,7 @@ function initOwnerLink() {
       expiryDate: document.getElementById('newOwnerShopExpiry').value });
     const box = document.getElementById('ownerCreateResult');
     if (r.ok) {
-      box.innerHTML = '<div class="owner-link">✅ ' + escHtml(name) + ' didaftarkan.<br>Link pengguna: ' + escHtml(shopUserLink(code)) + '</div>';
+      box.innerHTML = '<div class="owner-link">✅ ' + escHtml(name) + ' didaftarkan.<br>Link pengguna: ' + escHtml(shopShortLink(code)) + '</div>';
       ownerLoadShops();
     } else {
       box.innerHTML = '<div class="owner-link">⚠️ ' + escHtml(r.error || 'Gagal daftar.') + '</div>';
@@ -2911,9 +2911,7 @@ setInterval(applyUserLinkLock, 5000);
 // Juruwang/pelanggan imbas QR, tak payah taip link panjang.
 // =========================================================================
 function shopShortLink(code) {
-  const slug = String(code || '').toLowerCase();
-  if (code === 'KANTIN-SMK-SUNGAI-KOB') return location.origin + location.pathname.replace(/[^/]*$/, '') + slug + '/';
-  return shopUserLink(code);
+  return location.origin + location.pathname.replace(/[^/]*$/, '') + String(code || '').toUpperCase();
 }
 function qrImageUrl(link, size) {
   return 'https://api.qrserver.com/v1/create-qr-code/?size=' + (size || 720) + 'x' + (size || 720) +
