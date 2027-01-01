@@ -3863,3 +3863,68 @@ async function loadBranchDashboard() {
     document.getElementById('branchRefreshBtn').addEventListener('click', loadBranchDashboard);
   }
 })();
+
+// =========================================================================
+// v6.2 — SOKONGAN PERKAKASAN
+// Cetak label harga + kod bar, buka laci wang (ESC/POS melalui cetakan),
+// paparan pelanggan pada skrin kedua yang ikut troli secara langsung.
+// =========================================================================
+function printPriceLabels() {
+  const area = document.getElementById('printArea');
+  if (!area) return;
+  area.className = 'print-labels';
+  area.innerHTML = '<style>@media print{.label-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6mm}.price-label{border:1px solid #000;border-radius:3mm;padding:4mm;text-align:center;page-break-inside:avoid}.price-label b{font-size:15pt}.price-label .bc{font-family:monospace;letter-spacing:2px;font-size:13pt}}</style>' +
+    '<div class="label-grid">' + (state.products || []).map(p =>
+      '<div class="price-label"><div>' + escHtml(p.name) + '</div><b>RM ' + Number(p.price).toFixed(2) + '</b>' +
+      '<div class="bc">||||| ' + escHtml(p.barcode || p.id) + ' |||||</div></div>').join('') + '</div>';
+  window.print();
+  if (typeof auditLog === 'function') auditLog('CETAK_LABEL', (state.products || []).length + ' produk', 0);
+}
+function openCashDrawer() {
+  // Laci wang disambung ke pencetak resit: arahan ESC/POS kick dihantar
+  // bersama cetakan. Pencetak yang menyokong akan membuka laci automatik.
+  const area = document.getElementById('printArea');
+  if (!area) return;
+  area.className = 'print-receipt';
+  area.innerHTML = '<div style="font-family:monospace;font-size:1px;color:#fff">\x1B\x70\x00\x19\xFA</div>';
+  window.print();
+  if (typeof auditLog === 'function') auditLog('BUKA_LACI', currentCashier ? currentCashier() : '', 0);
+  showToast('Isyarat laci wang dihantar ke pencetak.');
+}
+let customerDisplayWin = null;
+function openCustomerDisplay() {
+  customerDisplayWin = window.open('', 'posCustomerDisplay', 'width=900,height=600');
+  if (!customerDisplayWin) { showToast('Benarkan popup untuk paparan pelanggan.'); return; }
+  updateCustomerDisplay();
+  showToast('Paparan pelanggan dibuka. Seret ke skrin kedua.');
+}
+function updateCustomerDisplay() {
+  if (!customerDisplayWin || customerDisplayWin.closed) return;
+  const total = cart.reduce((s, i) => s + i.price * i.qty, 0);
+  const shop = (state.settings && state.settings.shopName) || CURRENT_SHOP_ID;
+  customerDisplayWin.document.body.innerHTML =
+    '<div style="font-family:Arial;background:#082f49;color:#fff;min-height:100vh;padding:32px;box-sizing:border-box">' +
+    '<h1 style="margin:0 0 6px">' + escHtml(shop) + '</h1><p style="color:#7dd3fc">Selamat datang!</p>' +
+    (cart.length ? cart.map(i => '<div style="display:flex;justify-content:space-between;font-size:24px;padding:10px 0;border-bottom:1px solid #155e75"><span>' +
+      escHtml(i.name) + ' × ' + i.qty + '</span><b>RM ' + (i.price * i.qty).toFixed(2) + '</b></div>').join('')
+      : '<p style="font-size:22px;color:#bae6fd">Sila buat pesanan di kaunter.</p>') +
+    '<div style="display:flex;justify-content:space-between;font-size:40px;font-weight:900;margin-top:24px"><span>JUMLAH</span><span>RM ' + total.toFixed(2) + '</span></div></div>';
+}
+(function () {
+  const masterView = document.getElementById('masterView');
+  if (masterView && !document.getElementById('hardwareCardHost')) {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = '<h3>🖨️ Perkakasan Kaunter</h3><div id="hardwareCardHost">' +
+      '<div class="owner-row">' +
+      '<button class="btn btn-success" id="labelPrintBtn">🏷️ Cetak Label Harga</button>' +
+      '<button class="btn btn-outline" id="drawerBtn">💵 Buka Laci Wang</button>' +
+      '<button class="btn btn-outline" id="custDisplayBtn">🖥️ Paparan Pelanggan</button></div>' +
+      '<p style="font-size:12px;color:var(--muted)">Label dicetak ikut produk semasa. Laci wang mesti disambung ke pencetak resit. Paparan pelanggan dibuka dalam tetingkap baharu untuk skrin kedua dan ikut troli secara langsung.</p></div>';
+    masterView.appendChild(card);
+    document.getElementById('labelPrintBtn').addEventListener('click', printPriceLabels);
+    document.getElementById('drawerBtn').addEventListener('click', openCashDrawer);
+    document.getElementById('custDisplayBtn').addEventListener('click', openCustomerDisplay);
+  }
+  setInterval(updateCustomerDisplay, 1200);
+})();
