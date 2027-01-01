@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <title>POS-SYSTEM-PRO</title>
-<base href="/POS-SYSTEM-PRO/">
 <script>
 // Muat app terus di alamat pendek ini — URL tidak bertukar jadi ?kedai=
 fetch('/POS-SYSTEM-PRO/index.html').then(function(r){return r.text();}).then(function(html){
+  html = html.replace('<head>', '<head><base href="/POS-SYSTEM-PRO/">');
   document.open(); document.write(html); document.close();
 });
 </script>
