@@ -1443,3 +1443,19 @@ html[data-layout="b"] .topbar{padding-left:18px}
 .owner-link{background:#e0f2fe;color:#075985;border-radius:14px;padding:11px 13px;font-size:12px;font-weight:700;word-break:break-all;margin:10px 0}
 .expiry-lock{position:fixed;inset:0;z-index:1300;background:rgba(12,45,72,.72);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:20px}
 .expiry-lock-card{background:#fff;border-radius:26px;padding:30px;text-align:center;max-width:400px;box-shadow:0 24px 50px -18px rgba(0,0,0,.5)}
+
+/* v4.9 poster QR */
+.poster-modal-card{max-width:520px}
+.qr-poster{background:linear-gradient(150deg,#0284c7,#075985 55%,#0c2d48);border-radius:26px;padding:26px 22px;text-align:center;color:#fff;box-shadow:0 24px 50px -20px rgba(2,60,100,.6)}
+.qr-poster-top{display:flex;align-items:center;gap:12px;justify-content:center;text-align:left}
+.qr-poster-logo{width:52px;height:52px;border-radius:16px;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;font-weight:900}
+.qr-poster-brand{font-family:'Plus Jakarta Sans',Arial,sans-serif;font-weight:800;letter-spacing:.04em}
+.qr-poster-sub{color:#bae6fd;font-size:12px}
+.qr-poster-shop{font-family:'Plus Jakarta Sans',Arial,sans-serif;font-size:27px;margin:20px 0 6px;line-height:1.25}
+.qr-poster-cta{color:#7dd3fc;font-weight:800;letter-spacing:.05em;font-size:13px}
+.qr-poster-qr{background:#fff;border-radius:24px;padding:16px;margin:18px auto 14px;max-width:320px}
+.qr-poster-qr img{width:100%;display:block;border-radius:10px}
+.qr-poster-link{color:#e0f2fe;font-weight:700;font-size:12px;word-break:break-all}
+.qr-poster-feats{display:flex;gap:7px;justify-content:center;flex-wrap:wrap;margin-top:14px}
+.qr-poster-feats span{background:rgba(255,255,255,.16);border-radius:999px;padding:6px 12px;font-size:11px;font-weight:800}
+.qr-poster-foot{color:#bae6fd;font-size:12px;margin-top:14px}

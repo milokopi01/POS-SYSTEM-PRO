@@ -2821,7 +2821,8 @@ async function ownerLoadShops() {
       '<button class="btn btn-outline" data-owner-add="' + escHtml(s.shopId) + '|12">+1 Tahun</button>' +
       '<button class="btn btn-outline" data-owner-status="' + escHtml(s.shopId) + '|' + (active ? 'GANTUNG' : 'AKTIF') + '">' + (active ? 'Gantung' : 'Aktifkan') + '</button></div>' +
       '<div class="owner-link">' + escHtml(shopUserLink(s.shopId)) + '</div>' +
-      '<button class="btn btn-outline" style="width:100%" data-owner-copy="' + escHtml(s.shopId) + '">📋 Salin Link Pengguna</button></div>';
+      '<div class="owner-row"><button class="btn btn-outline" data-owner-copy="' + escHtml(s.shopId) + '">📋 Salin Link</button>' +
+      '<button class="btn btn-success" data-owner-poster="' + escHtml(s.shopId) + '|' + escHtml(s.shopName || s.shopId) + '">🖨️ Poster QR</button></div></div>';
   }).join('') || '<p class="muted">Tiada kedai.</p>';
   list.querySelectorAll('[data-owner-save]').forEach(b => b.addEventListener('click', async () => {
     const code = b.dataset.ownerSave;
@@ -2845,6 +2846,10 @@ async function ownerLoadShops() {
     const r = await apiPost({ action: 'updateShopStatus', masterPass: ownerPass47, targetShopId: code, status });
     showToast(r.ok ? code + ' kini ' + status + '.' : 'Gagal tukar status.');
     if (r.ok) ownerLoadShops();
+  }));
+  list.querySelectorAll('[data-owner-poster]').forEach(b => b.addEventListener('click', () => {
+    const [code, name] = b.dataset.ownerPoster.split('|');
+    openQrPoster(code, name);
   }));
   list.querySelectorAll('[data-owner-copy]').forEach(b => b.addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(shopUserLink(b.dataset.ownerCopy)); showToast('Link pengguna disalin.'); }
@@ -2900,3 +2905,94 @@ function initOwnerLink() {
 initOwnerLink();
 applyUserLinkLock();
 setInterval(applyUserLinkLock, 5000);
+
+// =========================================================================
+// v4.9 — POSTER QR setiap pembeli (dalam app + panel pemilik)
+// Juruwang/pelanggan imbas QR, tak payah taip link panjang.
+// =========================================================================
+function shopShortLink(code) {
+  const slug = String(code || '').toLowerCase();
+  if (code === 'KANTIN-SMK-SUNGAI-KOB') return location.origin + location.pathname.replace(/[^/]*$/, '') + slug + '/';
+  return shopUserLink(code);
+}
+function qrImageUrl(link, size) {
+  return 'https://api.qrserver.com/v1/create-qr-code/?size=' + (size || 720) + 'x' + (size || 720) +
+    '&margin=18&color=0c2d48&data=' + encodeURIComponent(link);
+}
+function openQrPoster(code, name) {
+  const link = shopShortLink(code);
+  let modal = document.getElementById('qrPosterModal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'qrPosterModal';
+    modal.className = 'modal-backdrop';
+    document.body.appendChild(modal);
+  }
+  modal.innerHTML = '<div class="modal-card poster-modal-card">' +
+    '<div class="qr-poster" id="qrPosterCard">' +
+    '<div class="qr-poster-top"><div class="qr-poster-logo">POS</div>' +
+    '<div><div class="qr-poster-brand">UNIVERSAL POS 3D PRO</div>' +
+    '<div class="qr-poster-sub">Sistem Kaunter Pintar</div></div></div>' +
+    '<h2 class="qr-poster-shop">' + escHtml(name || code) + '</h2>' +
+    '<p class="qr-poster-cta">📱 IMBAS UNTUK BUKA APP KAUNTER</p>' +
+    '<div class="qr-poster-qr"><img id="qrPosterImg" crossorigin="anonymous" alt="Kod QR ' + escHtml(code) + '" src="' + qrImageUrl(link, 720) + '"></div>' +
+    '<p class="qr-poster-link">' + escHtml(link.replace('https://', '')) + '</p>' +
+    '<div class="qr-poster-feats"><span>⚡ Pantas</span><span>📴 Offline</span><span>📸 Snap Resit</span><span>☁️ Auto Simpan</span></div>' +
+    '<p class="qr-poster-foot">Tak payah taip link panjang — imbas sahaja, terus guna.</p></div>' +
+    '<div class="owner-row" style="margin-top:14px">' +
+    '<button class="btn btn-success" id="qrPosterDownload">⬇️ Muat Turun Poster PNG</button>' +
+    '<button class="btn btn-outline" id="qrPosterClose">Tutup</button></div></div>';
+  modal.classList.add('open');
+  document.getElementById('qrPosterClose').addEventListener('click', () => modal.classList.remove('open'));
+  document.getElementById('qrPosterDownload').addEventListener('click', () => downloadQrPoster(code, name, link));
+}
+async function downloadQrPoster(code, name, link) {
+  const W = 1240, H = 1754;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const x = cv.getContext('2d');
+  const grad = x.createLinearGradient(0, 0, W, H);
+  grad.addColorStop(0, '#0284c7'); grad.addColorStop(.55, '#075985'); grad.addColorStop(1, '#0c2d48');
+  x.fillStyle = grad; x.fillRect(0, 0, W, H);
+  x.fillStyle = 'rgba(255,255,255,.08)';
+  [[1080, 140, 260], [90, 1560, 300], [1120, 1620, 180]].forEach(c => { x.beginPath(); x.arc(c[0], c[1], c[2], 0, 7); x.fill(); });
+  x.fillStyle = '#fff'; x.textAlign = 'center';
+  x.font = '800 54px "Plus Jakarta Sans", Arial';
+  x.fillText('UNIVERSAL POS 3D PRO', W / 2, 150);
+  x.font = '400 34px Inter, Arial'; x.fillStyle = '#bae6fd';
+  x.fillText('Sistem Kaunter Pintar', W / 2, 205);
+  x.fillStyle = '#fff'; x.font = '800 64px "Plus Jakarta Sans", Arial';
+  const words = String(name || code).split(' '); let line = '', ly = 330;
+  words.forEach(w => { if ((line + ' ' + w).trim().length > 22) { x.fillText(line.trim(), W / 2, ly); ly += 78; line = w; } else line += ' ' + w; });
+  x.fillText(line.trim(), W / 2, ly);
+  x.font = '800 40px Inter, Arial'; x.fillStyle = '#7dd3fc';
+  x.fillText('IMBAS UNTUK BUKA APP KAUNTER', W / 2, ly + 95);
+  const img = new Image(); img.crossOrigin = 'anonymous';
+  await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = qrImageUrl(link, 900); });
+  const qs = 760, qx = (W - qs) / 2, qy = ly + 150;
+  x.fillStyle = '#fff';
+  x.beginPath(); x.roundRect(qx - 34, qy - 34, qs + 68, qs + 68, 48); x.fill();
+  x.drawImage(img, qx, qy, qs, qs);
+  x.fillStyle = '#e0f2fe'; x.font = '700 32px Inter, Arial';
+  x.fillText(link.replace('https://', ''), W / 2, qy + qs + 115);
+  x.fillStyle = '#fff'; x.font = '800 36px Inter, Arial';
+  x.fillText('Pantas  ·  Offline  ·  Snap Resit  ·  Auto Simpan', W / 2, qy + qs + 190);
+  x.fillStyle = '#bae6fd'; x.font = '400 30px Inter, Arial';
+  x.fillText('Tak payah taip link panjang — imbas sahaja, terus guna.', W / 2, H - 70);
+  const a = document.createElement('a');
+  a.download = 'Poster-QR-' + code + '.png';
+  a.href = cv.toDataURL('image/png');
+  a.click();
+  showToast('Poster QR ' + code + ' dimuat turun.');
+}
+// Butang poster dalam app (semua mod) + panel pemilik
+(function () {
+  const syncBtn = document.getElementById('manualSyncBtn');
+  if (syncBtn && !document.getElementById('openPosterBtn')) {
+    const b = document.createElement('button');
+    b.className = 'btn btn-outline'; b.id = 'openPosterBtn';
+    b.style.cssText = 'padding:7px 11px;font-size:12px';
+    b.textContent = '🖨️ Poster QR';
+    b.addEventListener('click', () => openQrPoster(CURRENT_SHOP_ID, (state.settings && state.settings.shopName) || CURRENT_SHOP_ID));
+    syncBtn.parentNode.insertBefore(b, syncBtn);
+  }
+})();

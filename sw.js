@@ -1,5 +1,5 @@
-const CACHE_NAME = 'universal-pos-folder-v4-8';
-const ASSETS = ['./', './index.html', './style.css?v=4.8', './app.js?v=4.8', './manifest.json'];
+const CACHE_NAME = 'universal-pos-poster-qr-v4-9';
+const ASSETS = ['./', './index.html', './style.css?v=4.9', './app.js?v=4.9', './manifest.json'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(ASSETS)));
