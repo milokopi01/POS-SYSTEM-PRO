@@ -3972,3 +3972,76 @@ async function renderBackupCard() {
     masterView.appendChild(card);
   }
 })();
+
+// =========================================================================
+// v6.4 — PORTAL PEMILIK MODEN: hero, statistik lesen, carian kedai,
+// kiraan hari lesen berbaki. Fungsi asal kekal sepenuhnya.
+// =========================================================================
+(function () {
+  if (!IS_OWNER_LINK) return;
+  const card = document.querySelector('#ownerPanel .owner-card');
+  if (!card || document.getElementById('ownerHeroChips')) return;
+  const h2 = card.querySelector('h2');
+  if (h2) h2.textContent = '👑 Portal Pemilik POS';
+  const chips = document.createElement('div');
+  chips.id = 'ownerHeroChips';
+  chips.className = 'owner-hero-chips';
+  chips.innerHTML = ['🏢 Rangkaian Cawangan', '🔑 Token Keselamatan', '📅 Kawalan Lesen', '🖨️ Poster QR', '📊 Jualan Langsung']
+    .map(x => '<span>' + x + '</span>').join('');
+  const login = document.getElementById('ownerLogin');
+  if (login) card.insertBefore(chips, login);
+  const pass = document.getElementById('ownerPassInput');
+  if (pass) {
+    pass.addEventListener('keydown', e => {
+      if (e.key === 'Enter') document.getElementById('ownerLoginBtn').click();
+    });
+  }
+  // statistik + carian selepas log masuk, ikut senarai kedai sebenar
+  const main = document.getElementById('ownerMain');
+  if (main && !document.getElementById('ownerStats')) {
+    const stats = document.createElement('div');
+    stats.id = 'ownerStats';
+    stats.className = 'owner-stats';
+    main.insertBefore(stats, main.firstChild);
+    const search = document.createElement('input');
+    search.id = 'ownerShopSearch';
+    search.className = 'form-control';
+    search.placeholder = '🔎 Cari kedai / cawangan…';
+    search.style.marginTop = '14px';
+    const list = document.getElementById('ownerShopList');
+    if (list) list.parentNode.insertBefore(search, list);
+    search.addEventListener('input', () => {
+      const q = search.value.trim().toUpperCase();
+      document.querySelectorAll('#ownerShopList .owner-shop').forEach(el => {
+        el.style.display = !q || el.textContent.toUpperCase().includes(q) ? '' : 'none';
+      });
+    });
+  }
+  const listEl = document.getElementById('ownerShopList');
+  if (listEl) {
+    const refresh = () => {
+      const shops = listEl.querySelectorAll('.owner-shop');
+      if (!shops.length) return;
+      let aktif = 0, tamat = 0;
+      shops.forEach(el => {
+        const badge = el.querySelector('.owner-badge');
+        if (badge && badge.textContent.trim() === 'AKTIF') aktif++; else tamat++;
+        const dateInput = el.querySelector('input[type="date"]');
+        if (dateInput && dateInput.value && !el.querySelector('.owner-days')) {
+          const days = Math.ceil((new Date(dateInput.value + 'T00:00:00') - new Date().setHours(0, 0, 0, 0)) / 86400000);
+          const tag = document.createElement('div');
+          tag.className = 'owner-days muted';
+          tag.style.cssText = 'font-size:12.5px;margin-top:4px;font-weight:800;color:' + (days < 0 ? '#fca5a5' : days <= 14 ? '#fcd34d' : '#6ee7b7');
+          tag.textContent = days < 0 ? '⚠️ Lesen tamat ' + Math.abs(days) + ' hari lepas'
+            : days === 0 ? '⚠️ Lesen tamat hari ini' : '⏳ Baki lesen ' + days + ' hari';
+          dateInput.closest('.owner-row').after(tag);
+        }
+      });
+      const stats = document.getElementById('ownerStats');
+      if (stats) stats.innerHTML =
+        [['🏪 Jumlah Kedai', shops.length], ['✅ Lesen Aktif', aktif], ['⚠️ Tamat / Gantung', tamat]]
+          .map(x => '<div class="owner-stat"><small>' + x[0] + '</small><div>' + x[1] + '</div></div>').join('');
+    };
+    new MutationObserver(refresh).observe(listEl, { childList: true });
+  }
+})();
