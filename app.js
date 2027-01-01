@@ -2948,7 +2948,11 @@ setInterval(applyUserLinkLock, 5000);
 // Juruwang/pelanggan imbas QR, tak payah taip link panjang.
 // =========================================================================
 function shopShortLink(code) {
-  return location.origin + location.pathname.replace(/[^/]*$/, '') + String(code || '').toUpperCase();
+  // Link pengguna sentiasa pendek: buang segmen pemilik/kod semasa dari path
+  let base = location.pathname.replace(/[^/]*$/, '');
+  base = base.replace(/(pemilik|KANTIN-SMK-SUNGAI-KOB)\/$/i, '');
+  if (!base.endsWith('/')) base += '/';
+  return location.origin + base + String(code || '').toUpperCase();
 }
 function qrImageUrl(link, size) {
   return 'https://api.qrserver.com/v1/create-qr-code/?size=' + (size || 720) + 'x' + (size || 720) +
