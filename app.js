@@ -4355,3 +4355,39 @@ function printAuditPdf() {
   }
   apply(); setInterval(apply,1200);
 })();
+
+// v7.4 — gambar sebenar produk (upload) + ikon kekal pilihan
+(function(){
+  const iconInput=document.getElementById('prodIcon');
+  if(iconInput && !document.getElementById('prodImageFile')){
+    const wrap=document.createElement('div'); wrap.className='form-group';
+    wrap.innerHTML='<label>Gambar sebenar produk (pilihan — kosong guna ikon)</label><input type="file" id="prodImageFile" accept="image/*" class="form-control"><img id="prodImagePreview" style="display:none;max-width:120px;border-radius:14px;margin-top:8px">';
+    iconInput.closest('.form-group')?.after(wrap) || iconInput.after(wrap);
+    document.getElementById('prodImageFile').addEventListener('change',e=>{
+      const f=e.target.files[0]; if(!f)return;
+      const img=new Image(); img.onload=()=>{
+        const cv=document.createElement('canvas'); const sc=Math.min(1,480/img.width);
+        cv.width=img.width*sc; cv.height=img.height*sc; cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+        window._prodImageData=cv.toDataURL('image/jpeg',.82);
+        const pv=document.getElementById('prodImagePreview'); pv.src=window._prodImageData; pv.style.display='block';
+      }; img.src=URL.createObjectURL(f);
+    });
+  }
+  const origRender=renderProducts;
+  renderProducts=function(){
+    origRender();
+    document.querySelectorAll('#productGrid .product-card').forEach(card=>{
+      const name=card.querySelector('.product-name')?.textContent;
+      const p=(state.products||[]).find(x=>x.name===name);
+      if(p && p.image){ const em=card.querySelector('.product-emoji'); if(em) em.innerHTML='<img src="'+p.image+'" style="width:64px;height:64px;object-fit:cover;border-radius:16px">'; }
+    });
+  };
+  const saveBtn=document.getElementById('saveProductBtn');
+  if(saveBtn) saveBtn.addEventListener('click',()=>{
+    if(window._prodImageData){ const name=document.getElementById('prodName').value.trim();
+      const p=(state.products||[]).find(x=>x.name===name);
+      if(p){ p.image=window._prodImageData; saveLocalState(); queuePost({action:'saveProduct',product:structuredClone(p)},'product:'+p.id); renderProducts(); }
+      window._prodImageData='';
+    }
+  },true);
+})();

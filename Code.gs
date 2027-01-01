@@ -681,7 +681,7 @@ function handleSaveProduct(shopId, p) {
   const rowVals = [
     shopId, p.id, p.barcode || '', p.name, p.category || 'Umum',
     Number(p.costPrice) || 0, Number(p.price) || 0, Number(p.stock) || 0,
-    Number(p.minStock) || 5, p.icon || '📦'
+    Number(p.minStock) || 5, p.icon || '📦', p.image || ''
   ];
   if (existing) {
     sh.getRange(existing._row, 1, 1, rowVals.length).setValues([rowVals]);
