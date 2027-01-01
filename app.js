@@ -93,7 +93,11 @@ function loadLocalState() {
 }
 
 function saveLocalState() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  state._savedAt = Date.now();
+  if (Array.isArray(state.sales) && state.sales.length > 1000) state.sales = state.sales.slice(0, 1000);
+  if (Array.isArray(state.purchases) && state.purchases.length > 500) state.purchases = state.purchases.slice(0, 500);
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+  if (typeof idbSet === 'function') idbSet(STORAGE_KEY, state);
 }
 
 // --- Cloud API ---
@@ -119,12 +123,180 @@ async function apiPost(payload) {
   return await res.json();
 }
 
+
+// =========================================================================
+// v4.4 — ENJIN OFFLINE-FIRST: queue IndexedDB + auto-upload senyap
+// Juruwang tidak pernah menunggu rangkaian. Semua transaksi disimpan
+// dalam peranti dahulu, kemudian dihantar berkumpulan di latar belakang
+// sebaik internet kembali. Tiada toast mengganggu, hanya pill status kecil.
+// =========================================================================
+const DEVICE_ID = (() => {
+  try {
+    let id = localStorage.getItem('POS_DEVICE_ID');
+    if (!id) { id = Math.random().toString(36).slice(2, 6).toUpperCase(); localStorage.setItem('POS_DEVICE_ID', id); }
+    return id;
+  } catch (_) { return 'DEV1'; }
+})();
+function uniqueId(prefix) {
+  return prefix + '-' + DEVICE_ID + '-' + Date.now().toString(36).toUpperCase() +
+    Math.random().toString(36).slice(2, 6).toUpperCase();
+}
+
+// --- IndexedDB (storan besar untuk offline lama) + sandaran localStorage ---
+const IDB_NAME = 'universal-pos-offline-v44';
+function idbOpen() {
+  return new Promise((resolve, reject) => {
+    if (!('indexedDB' in window)) return reject(new Error('no idb'));
+    const req = indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('kv');
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function idbSet(key, value) {
+  try {
+    const db = await idbOpen();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction('kv', 'readwrite');
+      tx.objectStore('kv').put(value, key);
+      tx.oncomplete = resolve; tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  } catch (_) {}
+}
+async function idbGet(key) {
+  try {
+    const db = await idbOpen();
+    const val = await new Promise((resolve, reject) => {
+      const req = db.transaction('kv', 'readonly').objectStore('kv').get(key);
+      req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error);
+    });
+    db.close();
+    return val;
+  } catch (_) { return undefined; }
+}
+
+// --- Queue keluar (outbox) ---
+const QUEUE_KEY = 'POS_OUTBOX_' + CURRENT_SHOP_ID;
+let outbox = [];
+try { outbox = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); } catch (_) { outbox = []; }
+let flushTimer = null;
+let flushRunning = false;
+let flushBackoff = 2000;
+let lastCloudVersion = null;
+
+function persistQueue() {
+  try { localStorage.setItem(QUEUE_KEY, JSON.stringify(outbox)); } catch (_) {}
+  idbSet(QUEUE_KEY, outbox);
+  updateSyncPill();
+}
+function updateSyncPill() {
+  const pill = document.getElementById('syncStatusPill');
+  if (!pill) return;
+  if (!IS_CLOUD_ENABLED) { setSyncStatus('offline', '⚡ Mod Lokal'); return; }
+  if (!navigator.onLine) {
+    setSyncStatus('offline', outbox.length ? '⚠️ Offline · ' + outbox.length + ' menunggu' : '⚠️ Offline · data selamat');
+  } else if (outbox.length) {
+    setSyncStatus('', '☁️ Menyegerak ' + outbox.length + ' rekod…');
+  } else {
+    setSyncStatus('online', '☁️ Tersegerak');
+  }
+}
+
+// Masukkan operasi ke queue; pulang serta-merta (juruwang tidak menunggu).
+// coalesceKey: operasi sama diganti dengan yang terkini (cth tetapan, meja).
+function queuePost(payload, coalesceKey) {
+  const op = { opId: uniqueId('OP'), ts: Date.now(), payload };
+  if (coalesceKey) {
+    const idx = outbox.findIndex(o => o.coalesceKey === coalesceKey);
+    if (idx >= 0) { op.opId = outbox[idx].opId; outbox[idx] = { ...op, coalesceKey }; }
+    else outbox.push({ ...op, coalesceKey });
+  } else {
+    outbox.push(op);
+  }
+  persistQueue();
+  scheduleFlush(600);
+  return { ok: true, queued: true };
+}
+function scheduleFlush(delay) {
+  clearTimeout(flushTimer);
+  flushTimer = setTimeout(flushOutbox, delay === undefined ? 600 : delay);
+}
+
+async function flushOutbox() {
+  if (flushRunning || !outbox.length || !IS_CLOUD_ENABLED) { updateSyncPill(); return; }
+  if (!navigator.onLine) { updateSyncPill(); scheduleFlush(15000); return; }
+  flushRunning = true;
+  updateSyncPill();
+  try {
+    while (outbox.length) {
+      const batch = outbox.slice(0, 50);
+      const res = await apiPost({
+        action: 'syncBatch',
+        deviceId: DEVICE_ID,
+        ops: batch.map(o => ({ opId: o.opId, ...o.payload }))
+      });
+      if (!res || !res.ok || !Array.isArray(res.acked)) throw new Error('sync gagal');
+      const acked = new Set(res.acked);
+      const before = outbox.length;
+      outbox = outbox.filter(o => !acked.has(o.opId));
+      persistQueue();
+      if (outbox.length === before) throw new Error('tiada ack');
+      if (res.version !== undefined) lastCloudVersion = res.version;
+    }
+    flushBackoff = 2000;
+  } catch (_) {
+    // Senyap: cuba lagi dengan backoff + jitter supaya 1000 peranti
+    // tidak menyerang pelayan serentak bila internet kembali.
+    flushBackoff = Math.min(flushBackoff * 2, 120000);
+    scheduleFlush(flushBackoff + Math.random() * 5000);
+  } finally {
+    flushRunning = false;
+    updateSyncPill();
+  }
+}
+
+window.addEventListener('online', () => { flushBackoff = 2000; scheduleFlush(300); syncFromCloud(true); });
+window.addEventListener('offline', updateSyncPill);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) { scheduleFlush(300); }
+});
+
+// Muat queue + state dari IndexedDB (lebih besar daripada localStorage)
+(async () => {
+  const savedQueue = await idbGet(QUEUE_KEY);
+  if (Array.isArray(savedQueue) && savedQueue.length > outbox.length) {
+    const ids = new Set(outbox.map(o => o.opId));
+    outbox = [...savedQueue.filter(o => !ids.has(o.opId)), ...outbox];
+    persistQueue();
+  }
+  const savedState = await idbGet(STORAGE_KEY);
+  if (savedState && savedState._savedAt && (!state._savedAt || savedState._savedAt > state._savedAt)) {
+    state = {
+      ...structuredClone(DEFAULT_STATE), ...savedState,
+      settings: { ...DEFAULT_STATE.settings, ...(savedState.settings || {}), shopId: CURRENT_SHOP_ID },
+      invoices: Array.isArray(savedState.invoices) ? savedState.invoices : [],
+      customers: Array.isArray(savedState.customers) ? savedState.customers : []
+    };
+    refreshAllUI();
+  }
+  updateSyncPill();
+  scheduleFlush(1000);
+})();
+
 async function syncFromCloud(silent = false) {
   if (!IS_CLOUD_ENABLED) {
     setSyncStatus('offline', '⚡ Mod Lokal (Belum Link Sheet)');
     return;
   }
+  if (!navigator.onLine) { updateSyncPill(); return; }
   try {
+    // Poll senyap: semak versi dahulu (murah), tarik data penuh hanya bila berubah.
+    // Ini elak 1000 juruwang menarik data penuh setiap 15 saat.
+    if (silent && lastCloudVersion !== null) {
+      const v = await apiGet({ action: 'getVersion', shopId: CURRENT_SHOP_ID });
+      if (v && v.ok && v.version === lastCloudVersion) { updateSyncPill(); return; }
+    }
     if (!silent) setSyncStatus('', '⏳ Menyegerak...');
     const res = await apiGet({ action: 'getShopData', shopId: CURRENT_SHOP_ID });
     if (!res) return;
@@ -141,33 +313,53 @@ async function syncFromCloud(silent = false) {
     }
 
     if (res.ok) {
-      state.settings = { ...state.settings, ...res.settings };
-      if (Array.isArray(res.products) && res.products.length > 0) state.products = res.products;
-      state.purchases = res.purchases || [];
-      state.tables = res.tables || {};
-      state.kdsOrders = res.kdsOrders || [];
-      state.sales = res.sales || [];
-      if (Array.isArray(res.invoices)) {
-        const cloudIds = new Set(res.invoices.map(x => x.invoiceId));
-        const localOnly = (state.invoices || []).filter(x => x.invoiceId && !cloudIds.has(x.invoiceId));
-        state.invoices = [...localOnly, ...res.invoices];
+      if (res.version !== undefined) lastCloudVersion = res.version;
+      const pending = typeof outbox !== 'undefined' ? outbox : [];
+      const pendingActions = new Set(pending.map(o => o.payload.action));
+      // Tetapan: jangan timpa tetapan tempatan yang belum terupload
+      if (!pendingActions.has('saveSettings')) {
+        state.settings = { ...state.settings, ...res.settings };
       }
-      if (Array.isArray(res.customers)) {
-        const cloudCustIds = new Set(res.customers.map(x => x.customerId));
-        const localCust = (state.customers || []).filter(x => x.customerId && !cloudCustIds.has(x.customerId));
-        state.customers = [...localCust, ...res.customers];
+      // Produk: data cloud, tetapi stok tempatan kekal untuk produk
+      // yang transaksinya masih dalam queue offline.
+      if (Array.isArray(res.products) && res.products.length > 0) {
+        const pendingStockIds = new Set();
+        pending.forEach(o => (o.payload.stockUpdates || []).forEach(u => pendingStockIds.add(String(u.id))));
+        const localById = new Map((state.products || []).map(p => [String(p.id), p]));
+        state.products = res.products.map(p => {
+          const local = localById.get(String(p.id));
+          return (local && pendingStockIds.has(String(p.id))) ? { ...p, stock: local.stock } : p;
+        });
+        // Produk tempatan baharu yang belum terupload kekal
+        (state.products || []).forEach(p => {
+          if (!res.products.some(cp => String(cp.id) === String(p.id)) &&
+              pending.some(o => o.payload.action === 'saveProduct' && String(o.payload.product.id) === String(p.id))) {
+            state.products.push(p);
+          }
+        });
+      }
+      // Jualan/belian: gabung ikut nombor unik — rekod offline tidak hilang
+      const mergeBy = (local, cloud, key) => {
+        const cloudKeys = new Set((cloud || []).map(x => String(x[key])));
+        const localOnly = (local || []).filter(x => x[key] && !cloudKeys.has(String(x[key])));
+        return [...localOnly, ...(cloud || [])];
+      };
+      state.sales = mergeBy(state.sales, res.sales, 'receiptNo');
+      state.purchases = mergeBy(state.purchases, res.purchases, 'purchaseNo');
+      state.invoices = mergeBy(state.invoices, res.invoices, 'invoiceId');
+      state.customers = mergeBy(state.customers, res.customers, 'customerId');
+      // Meja/KDS: kekalkan keadaan tempatan jika ada operasi meja belum terupload
+      if (!pendingActions.has('saveTableAndKds') && !pendingActions.has('clearTable') && !pendingActions.has('completeKds')) {
+        state.tables = res.tables || {};
+        state.kdsOrders = res.kdsOrders || [];
       }
       saveLocalState();
       refreshAllUI();
-      setSyncStatus('online', '☁️ Google Sheets Aktif');
-
-      if (state.settings.isSetupDone === false) {
-        openSetupWizard();
-      }
+      updateSyncPill();
+      if (state.settings.isSetupDone === false) openSetupWizard();
     }
   } catch (_) {
-    setSyncStatus('offline', '⚠️ Luar Talian');
-    if (!silent) showToast('Gagal sambung ke Google Sheets. Guna data lokal.');
+    updateSyncPill();
   }
 }
 
@@ -243,7 +435,7 @@ document.getElementById('finishSetupBtn').addEventListener('click', async () => 
   document.getElementById('setupWizardModal').classList.remove('open');
   refreshAllUI();
   showToast('🎉 Setup kedai selesai & disahkan! Selamat berniaga!');
-  try { await apiPost({ action: 'saveSettings', settings: state.settings }); } catch (_) {}
+  queuePost({ action: 'saveSettings', settings: structuredClone(state.settings) }, 'settings');
 });
 
 // --- Navigation & Auth Gate ---
@@ -587,12 +779,12 @@ document.getElementById('savePurchaseBtn').addEventListener('click', async () =>
     if (prod) {
       prod.stock = (Number(prod.stock) || 0) + it.qty;
       if (it.unitCost > 0) prod.costPrice = it.unitCost;
-      stockUpdates.push({ id: prod.id, newStock: prod.stock, newCostPrice: prod.costPrice });
+      stockUpdates.push({ id: prod.id, delta: it.qty, newCostPrice: prod.costPrice });
     }
   });
 
   const purchaseRec = {
-    purchaseNo: 'PO-' + Date.now().toString().slice(-6),
+    purchaseNo: uniqueId('PO'),
     date: new Date().toLocaleString('ms-MY'),
     supplierName, refNo, paymentMethod, totalCost, notes,
     items: structuredClone(purchaseCart)
@@ -609,7 +801,7 @@ document.getElementById('savePurchaseBtn').addEventListener('click', async () =>
   playBeep(1100, 0.1);
   showToast(`✅ Belian ${purchaseRec.purchaseNo} disimpan & stok berjaya ditambah!`);
 
-  try { await apiPost({ action: 'savePurchase', purchase: purchaseRec, stockUpdates }); } catch (_) {}
+  queuePost({ action: 'savePurchase', purchase: purchaseRec, stockUpdates });
 });
 
 document.getElementById('exportPurchaseCsvBtn').addEventListener('click', () => {
@@ -636,14 +828,14 @@ document.getElementById('sendToKitchenBtn').addEventListener('click', async () =
 
   activeTable = targetName.trim();
   const nowStr = new Date().toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' });
-  const kdsId = 'KDS-' + Date.now().toString().slice(-5);
+  const kdsId = uniqueId('KDS');
 
   state.tables[activeTable] = { status: 'occupied', items: structuredClone(cart), updatedAt: nowStr };
   state.kdsOrders.unshift({ id: kdsId, table: activeTable, items: structuredClone(cart), time: nowStr, status: 'pending' });
   saveLocalState();
   updateKdsBadge();
   playBeep(1100, 0.12);
-  try { await apiPost({ action: 'saveTableAndKds', tableName: activeTable, items: cart, time: nowStr, kdsId }); } catch (_) {}
+  queuePost({ action: 'saveTableAndKds', tableName: activeTable, items: structuredClone(cart), time: nowStr, kdsId });
 
   showToast(`Pesanan ${activeTable} dihantar ke Dapur & Kaunter!`);
   if (confirm(`Mahu cetak Tiket Dapur (KOT) untuk ${activeTable}?`)) printKOT(activeTable, cart);
@@ -721,7 +913,7 @@ document.getElementById('tableClearBtn').addEventListener('click', async () => {
   saveLocalState();
   document.getElementById('tableActionModal').classList.remove('open');
   renderTables();
-  try { await apiPost({ action: 'clearTable', tableName: selectedTableForModal }); } catch (_) {}
+  queuePost({ action: 'clearTable', tableName: selectedTableForModal }, 'table:' + selectedTableForModal);
 });
 document.getElementById('closeTableModalBtn').addEventListener('click', () => document.getElementById('tableActionModal').classList.remove('open'));
 
@@ -757,7 +949,7 @@ window.completeKdsOrder = async function(orderId, tableName) {
     saveLocalState();
     updateKdsBadge();
     renderKDS();
-    try { await apiPost({ action: 'completeKds', orderId, tableName }); } catch (_) {}
+    queuePost({ action: 'completeKds', orderId, tableName });
   }
 };
 document.getElementById('refreshKdsBtn').addEventListener('click', () => syncFromCloud(false));
@@ -816,14 +1008,14 @@ document.getElementById('confirmPayBtn').addEventListener('click', async () => {
   const stockUpdates = [];
   cart.forEach(item => {
     const prod = state.products.find(p => p.id === item.id);
-    if (prod && prod.stock > 0) {
-      prod.stock = Math.max(0, prod.stock - item.qty);
-      stockUpdates.push({ id: prod.id, newStock: prod.stock });
+    if (prod) {
+      prod.stock = Math.max(0, (Number(prod.stock) || 0) - item.qty);
+      stockUpdates.push({ id: prod.id, delta: -item.qty });
     }
   });
 
   const receipt = {
-    receiptNo: 'INV-' + Date.now().toString().slice(-6),
+    receiptNo: uniqueId('INV'),
     date: new Date().toLocaleString('ms-MY'),
     orderType: activeTable || 'Walk-In / Kaunter',
     paymentMethod: selectedPaymentMethod,
@@ -845,7 +1037,7 @@ document.getElementById('confirmPayBtn').addEventListener('click', async () => {
   document.getElementById('payModal').classList.remove('open');
 
   printReceipt(receipt);
-  try { await apiPost({ action: 'saveSale', receipt, stockUpdates }); } catch (_) {}
+  queuePost({ action: 'saveSale', receipt, stockUpdates });
 
   activeTable = null;
   cart = [];
@@ -961,7 +1153,7 @@ window.voidSale = idx => {
     state.sales.splice(idx, 1);
     saveLocalState();
     renderReports();
-    try { await apiPost({ action: 'voidSale', receiptNo: rec.receiptNo }); } catch (_) {}
+    queuePost({ action: 'voidSale', receiptNo: rec.receiptNo });
     showToast('Transaksi dibatalkan.');
   });
 };
@@ -1047,7 +1239,7 @@ document.getElementById('saveSettingsBtn').addEventListener('click', async () =>
   state.settings.signatoryTitle = document.getElementById('setSignatoryTitle').value.trim();
   saveLocalState();
   refreshAllUI();
-  try { await apiPost({ action: 'saveSettings', settings: state.settings }); } catch (_) {}
+  queuePost({ action: 'saveSettings', settings: structuredClone(state.settings) }, 'settings');
   showToast('✅ Tetapan kedai disimpan!');
 });
 
@@ -1068,7 +1260,7 @@ document.getElementById('saveProductBtn').addEventListener('click', async () => 
     prodObj = state.products.find(x => x.id === editId);
     if (prodObj) Object.assign(prodObj, { name, barcode, category, costPrice, price, stock, minStock, icon });
   } else {
-    prodObj = { id: 'P' + Date.now().toString().slice(-5), name, barcode, category, costPrice, price, stock, minStock, icon };
+    prodObj = { id: uniqueId('P'), name, barcode, category, costPrice, price, stock, minStock, icon };
     state.products.push(prodObj);
   }
   saveLocalState();
@@ -1076,7 +1268,7 @@ document.getElementById('saveProductBtn').addEventListener('click', async () => 
   renderOwnerPanel();
   renderCategories();
   renderProducts();
-  try { await apiPost({ action: 'saveProduct', product: prodObj }); } catch (_) {}
+  queuePost({ action: 'saveProduct', product: structuredClone(prodObj) }, 'product:' + prodObj.id);
   showToast('✅ Produk disimpan!');
 });
 
@@ -1101,7 +1293,7 @@ window.deleteProduct = async function(id) {
   renderOwnerPanel();
   renderCategories();
   renderProducts();
-  try { await apiPost({ action: 'deleteProduct', productId: id }); } catch (_) {}
+  queuePost({ action: 'deleteProduct', productId: id }, 'product:' + id);
   showToast('Produk dipadam.');
 };
 
@@ -1305,17 +1497,20 @@ function refreshAllUI() {
   updateKdsBadge();
 }
 
-document.getElementById('manualSyncBtn').addEventListener('click', () => syncFromCloud(false));
+document.getElementById('manualSyncBtn').addEventListener('click', async () => { await flushOutbox(); lastCloudVersion = null; syncFromCloud(false); });
 setInterval(updateClock, 1000);
 updateClock();
 refreshAllUI();
 syncFromCloud(false);
 
-setInterval(() => {
-  const isPinOpen = document.getElementById('pinModal').classList.contains('open');
-  const isInMaster = document.getElementById('masterView').classList.contains('active');
-  if (IS_CLOUD_ENABLED && !isPinOpen && !isInMaster) syncFromCloud(true);
-}, 15000);
+(function pollLoop() {
+  setTimeout(() => {
+    const isPinOpen = document.getElementById('pinModal').classList.contains('open');
+    const isInMaster = document.getElementById('masterView').classList.contains('active');
+    if (IS_CLOUD_ENABLED && !document.hidden && !isPinOpen && !isInMaster) syncFromCloud(true);
+    pollLoop();
+  }, 45000 + Math.random() * 30000);
+})();
 
 if (INITIAL_MODE === 'pelayan') switchView('waiterView');
 else if (INITIAL_MODE === 'dapur') switchView('kdsView');
@@ -1608,7 +1803,7 @@ async function saveInvoice(statusOverride, printAfter = false) {
       const prod = state.products.find(p => p.id === it.productId);
       if (prod) {
         prod.stock = Math.max(0, (Number(prod.stock) || 0) - (Number(it.qty) || 0));
-        stockUpdates.push({ id: prod.id, newStock: prod.stock });
+        stockUpdates.push({ id: prod.id, delta: -(Number(it.qty) || 0) });
       }
     });
     inv.stockDeducted = true;
@@ -1621,13 +1816,8 @@ async function saveInvoice(statusOverride, printAfter = false) {
   renderProducts();
   loadInvoiceToForm(inv.invoiceId);
 
-  let cloudOk = false;
-  try {
-    const res = await apiPost({ action: 'saveInvoice', invoice: inv, customer, stockUpdates });
-    cloudOk = !!(res && res.ok);
-    if (res && !res.ok && res.error) showToast('⚠️ ' + res.error);
-  } catch (_) {}
-  showToast((inv.docType === 'SEBUT_HARGA' ? 'Sebut harga ' : 'Invois ') + inv.docNo + ' disimpan' + (cloudOk ? ' ke database.' : ' dalam peranti. Semak sambungan untuk segerak.'));
+  queuePost({ action: 'saveInvoice', invoice: structuredClone(inv), customer: structuredClone(customer), stockUpdates }, 'invoice:' + inv.invoiceId);
+  showToast((inv.docType === 'SEBUT_HARGA' ? 'Sebut harga ' : 'Invois ') + inv.docNo + ' disimpan.');
   if (printAfter) printInvoiceDoc(inv);
   return inv;
 }
@@ -1692,7 +1882,7 @@ window.deleteInvoice = async function(id) {
       const prod = state.products.find(p => p.id === it.productId);
       if (prod) {
         prod.stock = (Number(prod.stock) || 0) + (Number(it.qty) || 0);
-        stockUpdates.push({ id: prod.id, newStock: prod.stock });
+        stockUpdates.push({ id: prod.id, delta: (Number(it.qty) || 0) });
       }
     });
   }
@@ -1701,7 +1891,7 @@ window.deleteInvoice = async function(id) {
   resetInvoiceForm(false);
   renderInvoiceView();
   renderProducts();
-  try { await apiPost({ action: 'deleteInvoice', invoiceId: id, stockUpdates }); } catch (_) {}
+  queuePost({ action: 'deleteInvoice', invoiceId: id, stockUpdates });
   showToast('Dokumen ' + inv.docNo + ' dipadam.');
 };
 window.openPayInvoice = function(id) {
@@ -1990,7 +2180,7 @@ document.getElementById('confirmPayInvoiceBtn').addEventListener('click', async 
   saveLocalState();
   document.getElementById('payInvoiceModal').classList.remove('open');
   renderInvoiceView();
-  try { await apiPost({ action: 'saveInvoice', invoice: inv, stockUpdates: [] }); } catch (_) {}
+  queuePost({ action: 'saveInvoice', invoice: structuredClone(inv), stockUpdates: [] }, 'invoice:' + inv.invoiceId);
   showToast('Bayaran ' + inv.docNo + ' direkodkan. Status: ' + inv.status + '.');
   printPaymentReceipt(inv);
 });
@@ -2201,12 +2391,8 @@ async function saveNavControl() {
   state.settings.navHidden = [...(navHiddenDraft || getNavHidden())];
   saveLocalState();
   applyNavVisibility();
-  try {
-    await apiPost({ action: 'saveSettings', settings: { navHidden: state.settings.navHidden } });
-    showToast('✅ Kawalan butang juruwang disimpan & disegerak ke semua peranti.');
-  } catch (_) {
-    showToast('Tetapan disimpan dalam peranti ini. Segerak akan cuba lagi kemudian.');
-  }
+  queuePost({ action: 'saveSettings', settings: { navHidden: state.settings.navHidden } }, 'settings-nav');
+  showToast('✅ Kawalan butang juruwang disimpan.');
 }
 
 document.getElementById('navPresetCashierBtn').addEventListener('click', () => setNavPreset('cashier'));

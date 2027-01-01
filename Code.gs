@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * UNIVERSAL POS 3D PRO v4.2 (SAAS MULTI-KEDAI + BELIAN STOK + INVOIS/LO)
+ * UNIVERSAL POS 3D PRO v4.4 (SAAS MULTI-KEDAI + BELIAN STOK + INVOIS/LO)
  * =========================================================================
  * Pangkalan Data Utama: Google Sheets
  *
@@ -54,6 +54,9 @@ const DB_SCHEMAS = {
   'Customers': [
     'shopId', 'customerId', 'name', 'address', 'phone', 'email',
     'contactPerson', 'notes', 'createdAt', 'updatedAt'
+  ],
+  'SyncLog': [
+    'opId', 'shopId', 'action', 'ts'
   ]
 };
 
@@ -150,6 +153,10 @@ function doGet(e) {
       return jsonResponse({ ok: true, message: 'Universal POS v3 API Aktif', time: new Date().toISOString() });
     }
 
+    if (action === 'getVersion') {
+      return jsonResponse({ ok: true, version: getShopVersion(shopId) });
+    }
+
     if (action === 'getShopData') {
       return jsonResponse(handleGetShopData(shopId));
     }
@@ -177,40 +184,47 @@ function doPost(e) {
     const action = body.action || '';
     const shopId = (body.shopId || 'DEMO01').trim().toUpperCase();
 
+    if (action === 'syncBatch') {
+      return jsonResponse(handleSyncBatch(shopId, body));
+    }
+    const result = (() => {
     switch (action) {
       case 'registerShop':
-        return jsonResponse(handleRegisterShop(body));
+        return handleRegisterShop(body);
       case 'updateShopStatus':
-        return jsonResponse(handleUpdateShopStatus(body));
+        return handleUpdateShopStatus(body);
       case 'saveSettings':
-        return jsonResponse(handleSaveSettings(shopId, body.settings || {}));
+        return handleSaveSettings(shopId, body.settings || {});
       case 'saveProduct':
-        return jsonResponse(handleSaveProduct(shopId, body.product || {}));
+        return handleSaveProduct(shopId, body.product || {});
       case 'deleteProduct':
-        return jsonResponse(handleDeleteProduct(shopId, body.productId));
+        return handleDeleteProduct(shopId, body.productId);
       case 'savePurchase':
-        return jsonResponse(handleSavePurchase(shopId, body.purchase, body.stockUpdates || []));
+        return handleSavePurchase(shopId, body.purchase, body.stockUpdates || []);
       case 'saveTableAndKds':
-        return jsonResponse(handleSaveTableAndKds(shopId, body));
+        return handleSaveTableAndKds(shopId, body);
       case 'completeKds':
-        return jsonResponse(handleCompleteKds(shopId, body.orderId, body.tableName));
+        return handleCompleteKds(shopId, body.orderId, body.tableName);
       case 'clearTable':
-        return jsonResponse(handleClearTable(shopId, body.tableName));
+        return handleClearTable(shopId, body.tableName);
       case 'saveSale':
-        return jsonResponse(handleSaveSale(shopId, body.receipt, body.stockUpdates || []));
+        return handleSaveSale(shopId, body.receipt, body.stockUpdates || []);
       case 'voidSale':
-        return jsonResponse(handleVoidSale(shopId, body.receiptNo));
+        return handleVoidSale(shopId, body.receiptNo);
       case 'saveInvoice':
-        return jsonResponse(handleSaveInvoice(shopId, body.invoice || {}, body.customer || null, body.stockUpdates || []));
+        return handleSaveInvoice(shopId, body.invoice || {}, body.customer || null, body.stockUpdates || []);
       case 'deleteInvoice':
-        return jsonResponse(handleDeleteInvoice(shopId, body.invoiceId, body.stockUpdates || []));
+        return handleDeleteInvoice(shopId, body.invoiceId, body.stockUpdates || []);
       case 'saveCustomer':
-        return jsonResponse(handleSaveCustomer(shopId, body.customer || {}));
+        return handleSaveCustomer(shopId, body.customer || {});
       case 'deleteCustomer':
-        return jsonResponse(handleDeleteCustomer(shopId, body.customerId));
+        return handleDeleteCustomer(shopId, body.customerId);
       default:
-        return jsonResponse({ ok: false, error: 'Tindakan POST tidak dikenali: ' + action });
+        return { ok: false, error: 'Tindakan POST tidak dikenali: ' + action };
     }
+    })();
+    if (result && result.ok) bumpShopVersion(shopId);
+    return jsonResponse(result);
   } catch (err) {
     return jsonResponse({ ok: false, error: err.toString() });
   } finally {
@@ -266,7 +280,7 @@ function handleGetShopData(shopId) {
       notes: String(p.notes || ''),
       items: JSON.parse(p.itemsJson || '[]')
     }))
-    .reverse();
+    .reverse().slice(0, 500);
 
   const tablesArr = sheetToObjects(getSheetSafe('Tables'))
     .filter(t => String(t.shopId || '').trim().toUpperCase() === shopId);
@@ -310,7 +324,7 @@ function handleGetShopData(shopId) {
       change: Number(r.change) || 0,
       items: JSON.parse(r.itemsJson || '[]')
     }))
-    .reverse();
+    .reverse().slice(0, 1000);
 
   const invoices = sheetToObjects(getSheetSafe('Invoices'))
     .filter(x => String(x.shopId || '').trim().toUpperCase() === shopId)
@@ -365,6 +379,7 @@ function handleGetShopData(shopId) {
 
   return {
     ok: true,
+    version: getShopVersion(shopId),
     settings: {
       shopId: shop.shopId,
       shopName: shop.shopName,
@@ -556,6 +571,10 @@ function handleDeleteProduct(shopId, productId) {
 
 function handleSavePurchase(shopId, pur, stockUpdates) {
   const purSh = getSheetSafe('Purchases');
+  if (pur && pur.purchaseNo && sheetToObjects(purSh).some(r =>
+    String(r.shopId || '').trim().toUpperCase() === shopId && String(r.purchaseNo) === String(pur.purchaseNo))) {
+    return { ok: true, duplicate: true };
+  }
   purSh.appendRow([
     shopId, pur.purchaseNo, pur.date, pur.supplierName || 'Pembekal Umum',
     pur.refNo || '-', pur.paymentMethod || 'Tunai', Number(pur.totalCost) || 0,
@@ -569,7 +588,9 @@ function handleSavePurchase(shopId, pur, stockUpdates) {
       const target = prodRows.find(p => String(p.shopId || '').trim().toUpperCase() === shopId && String(p.id) === String(u.id));
       if (target) {
         if (u.newCostPrice !== undefined) prodSh.getRange(target._row, 6).setValue(u.newCostPrice);
-        prodSh.getRange(target._row, 8).setValue(u.newStock);
+        prodSh.getRange(target._row, 8).setValue(
+          u.delta !== undefined ? Math.max(0, (Number(target.stock) || 0) + Number(u.delta)) : u.newStock
+        );
       }
     });
   }
@@ -585,6 +606,10 @@ function handleSaveTableAndKds(shopId, body) {
   else tblSh.appendRow(tblVals);
 
   const kdsSh = getSheetSafe('KDS');
+  if (body.kdsId && sheetToObjects(kdsSh).some(k =>
+    String(k.shopId || '').trim().toUpperCase() === shopId && String(k.orderId) === String(body.kdsId))) {
+    return { ok: true, duplicate: true };
+  }
   kdsSh.appendRow([shopId, body.kdsId || ('KDS-' + Date.now().toString().slice(-5)), body.tableName, JSON.stringify(body.items || []), body.time || '', 'pending']);
   return { ok: true };
 }
@@ -614,6 +639,10 @@ function handleClearTable(shopId, tableName) {
 
 function handleSaveSale(shopId, r, stockUpdates) {
   const salesSh = getSheetSafe('Sales');
+  if (r && r.receiptNo && sheetToObjects(salesSh).some(x =>
+    String(x.shopId || '').trim().toUpperCase() === shopId && String(x.receiptNo) === String(r.receiptNo))) {
+    return { ok: true, duplicate: true };
+  }
   salesSh.appendRow([
     shopId, r.receiptNo, r.date, r.orderType, r.paymentMethod,
     r.subtotal, r.discount, r.tax, r.service, r.total,
@@ -630,7 +659,9 @@ function handleSaveSale(shopId, r, stockUpdates) {
     const prodRows = sheetToObjects(prodSh);
     stockUpdates.forEach(u => {
       const target = prodRows.find(p => String(p.shopId || '').trim().toUpperCase() === shopId && String(p.id) === String(u.id));
-      if (target) prodSh.getRange(target._row, 8).setValue(u.newStock);
+      if (target) prodSh.getRange(target._row, 8).setValue(
+        u.delta !== undefined ? Math.max(0, (Number(target.stock) || 0) + Number(u.delta)) : u.newStock
+      );
     });
   }
   return { ok: true };
@@ -653,7 +684,9 @@ function applyStockUpdates(shopId, stockUpdates) {
     const target = prodRows.find(function(p) {
       return String(p.shopId || '').trim().toUpperCase() === shopId && String(p.id) === String(u.id);
     });
-    if (target) prodSh.getRange(target._row, 8).setValue(u.newStock);
+    if (target) prodSh.getRange(target._row, 8).setValue(
+      u.delta !== undefined ? Math.max(0, (Number(target.stock) || 0) + Number(u.delta)) : u.newStock
+    );
   });
 }
 
@@ -730,4 +763,124 @@ function handleDeleteInvoice(shopId, invoiceId, stockUpdates) {
   if (target) sh.deleteRow(target._row);
   applyStockUpdates(shopId, stockUpdates);
   return { ok: true };
+}
+
+
+// =========================================================================
+// v4.4 — SYNC BERKUMPULAN untuk offline-first & ramai juruwang
+// Satu permintaan bawa sehingga 50 operasi. Setiap operasi ada opId unik;
+// operasi yang sudah diproses tidak diulang (idempotent), jadi retry
+// selepas internet putus tidak menggandakan jualan atau stok.
+// =========================================================================
+function shopVersionKey(shopId) { return 'posver_' + shopId; }
+function getShopVersion(shopId) {
+  try {
+    const v = CacheService.getScriptCache().get(shopVersionKey(shopId));
+    return v === null ? 0 : Number(v) || 0;
+  } catch (_) { return 0; }
+}
+function bumpShopVersion(shopId) {
+  try {
+    const next = getShopVersion(shopId) + 1;
+    CacheService.getScriptCache().put(shopVersionKey(shopId), String(next), 21600);
+    return next;
+  } catch (_) { return 0; }
+}
+
+function applySyncOp(shopId, op) {
+  switch (op.action) {
+    case 'saveSettings': return handleSaveSettings(shopId, op.settings || {});
+    case 'saveProduct': return handleSaveProduct(shopId, op.product || {});
+    case 'deleteProduct': return handleDeleteProduct(shopId, op.productId);
+    case 'savePurchase': return handleSavePurchase(shopId, op.purchase, op.stockUpdates || []);
+    case 'saveTableAndKds': return handleSaveTableAndKds(shopId, op);
+    case 'completeKds': return handleCompleteKds(shopId, op.orderId, op.tableName);
+    case 'clearTable': return handleClearTable(shopId, op.tableName);
+    case 'saveSale': return handleSaveSale(shopId, op.receipt, op.stockUpdates || []);
+    case 'voidSale': return handleVoidSale(shopId, op.receiptNo);
+    case 'saveInvoice': return handleSaveInvoice(shopId, op.invoice || {}, op.customer || null, op.stockUpdates || []);
+    case 'deleteInvoice': return handleDeleteInvoice(shopId, op.invoiceId, op.stockUpdates || []);
+    case 'saveCustomer': return handleSaveCustomer(shopId, op.customer || {});
+    case 'deleteCustomer': return handleDeleteCustomer(shopId, op.customerId);
+    default: return { ok: false, error: 'Operasi tidak dikenali: ' + op.action };
+  }
+}
+
+function handleSyncBatch(shopId, body) {
+  const ops = Array.isArray(body.ops) ? body.ops.slice(0, 50) : [];
+  const logSh = getSheetSafe('SyncLog');
+  const doneIds = new Set(
+    sheetToObjects(logSh)
+      .filter(r => String(r.shopId || '').trim().toUpperCase() === shopId)
+      .map(r => String(r.opId))
+  );
+  const acked = [];
+  const failed = [];
+  const newLogRows = [];
+  const nowIso = new Date().toISOString();
+
+  // Laluan pantas jualan: tulis semua baris sekali gus + stok delta terkumpul.
+  // Ini kunci kelancaran bila ramai juruwang upload serentak selepas offline.
+  const saleOps = ops.filter(o => o.action === 'saveSale' && o.opId && !doneIds.has(String(o.opId)));
+  const saleOpIds = new Set(saleOps.map(o => String(o.opId)));
+  if (saleOps.length) {
+    const salesSh = getSheetSafe('Sales');
+    const existingReceipts = new Set(
+      sheetToObjects(salesSh)
+        .filter(r => String(r.shopId || '').trim().toUpperCase() === shopId)
+        .map(r => String(r.receiptNo))
+    );
+    const rows = [];
+    const stockAgg = {};
+    saleOps.forEach(op => {
+      const r = op.receipt || {};
+      if (r.receiptNo && !existingReceipts.has(String(r.receiptNo))) {
+        existingReceipts.add(String(r.receiptNo));
+        rows.push([
+          shopId, r.receiptNo, r.date, r.orderType, r.paymentMethod,
+          r.subtotal, r.discount, r.tax, r.service, r.total,
+          r.totalCost || 0, r.profit || 0, r.cashReceived, r.change,
+          JSON.stringify(r.items || [])
+        ]);
+        (op.stockUpdates || []).forEach(u => {
+          const key = String(u.id);
+          stockAgg[key] = (stockAgg[key] || 0) + (Number(u.delta) || 0);
+        });
+        if (r.orderType && r.orderType !== 'Walk-In / Kaunter') handleClearTable(shopId, r.orderType);
+      }
+      acked.push(op.opId);
+      newLogRows.push([op.opId, shopId, op.action, nowIso]);
+    });
+    if (rows.length) {
+      salesSh.getRange(salesSh.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);
+    }
+    const aggUpdates = Object.keys(stockAgg)
+      .filter(id => stockAgg[id] !== 0)
+      .map(id => ({ id: id, delta: stockAgg[id] }));
+    if (aggUpdates.length) applyStockUpdates(shopId, aggUpdates);
+  }
+
+  ops.forEach(op => {
+    if (!op.opId) return;
+    if (saleOpIds.has(String(op.opId))) return;
+    if (doneIds.has(String(op.opId))) { acked.push(op.opId); return; }
+    try {
+      const res = applySyncOp(shopId, op);
+      if (res && res.ok === false) failed.push({ opId: op.opId, error: res.error || 'gagal' });
+      // Ack juga operasi gagal kekal (cth no dokumen pendua) supaya
+      // queue tidak tersangkut selamanya pada satu operasi rosak.
+      acked.push(op.opId);
+      newLogRows.push([op.opId, shopId, op.action, nowIso]);
+    } catch (err) {
+      failed.push({ opId: op.opId, error: String(err) });
+      acked.push(op.opId);
+      newLogRows.push([op.opId, shopId, op.action, nowIso]);
+    }
+  });
+
+  if (newLogRows.length) {
+    logSh.getRange(logSh.getLastRow() + 1, 1, newLogRows.length, 4).setValues(newLogRows);
+  }
+  const version = bumpShopVersion(shopId);
+  return { ok: true, acked: acked, failed: failed, version: version };
 }

@@ -1,5 +1,5 @@
-const CACHE_NAME = 'universal-pos-design-moden-v4-3';
-const ASSETS = ['./', './index.html', './style.css?v=4.3', './app.js?v=4.3', './manifest.json'];
+const CACHE_NAME = 'universal-pos-offline-v4-4';
+const ASSETS = ['./', './index.html', './style.css?v=4.4', './app.js?v=4.4', './manifest.json'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(ASSETS)));
@@ -11,7 +11,22 @@ self.addEventListener('activate', (e) => {
   self.clients.claim();
 });
 
+// Cache-first untuk fail app (offline selamanya selepas muat pertama),
+// stale-while-revalidate supaya versi baharu masuk senyap bila ada internet.
 self.addEventListener('fetch', (e) => {
-  if (e.request.url.includes('script.google.com')) return;
-  e.respondWith(caches.match(e.request).then((c) => c || fetch(e.request)));
+  const url = e.request.url;
+  if (url.includes('script.google.com')) return;
+  if (e.request.method !== 'GET') return;
+  e.respondWith(
+    caches.match(e.request).then((cached) => {
+      const network = fetch(e.request).then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((c) => c.put(e.request, copy));
+        }
+        return res;
+      }).catch(() => cached || caches.match('./index.html'));
+      return cached || network;
+    })
+  );
 });
