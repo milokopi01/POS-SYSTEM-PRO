@@ -4391,3 +4391,16 @@ function printAuditPdf() {
     }
   },true);
 })();
+
+// v7.5 — Troli Design C dua lajur, butang BAYAR bawah sekali lebar penuh
+(function(){const st=document.createElement('style');st.textContent=`
+.cart-summary{display:grid!important;grid-template-columns:1.15fr .85fr;gap:8px 16px;align-items:start}
+.cart-summary .sum-row{grid-column:1;display:flex;justify-content:space-between;gap:10px;padding:6px 0}
+.cart-summary .sum-row.total{font-size:22px;font-weight:900;color:#38bdf8;border-top:1px dashed rgba(56,189,248,.5);padding-top:12px}
+.cart-summary .cart-actions{grid-column:2;grid-row:1/span 5;display:grid;gap:10px}
+.cart-summary #checkoutBtn{grid-column:1/-1;order:99;width:100%;font-size:17px!important;padding:16px!important;border-radius:16px!important}
+@media(max-width:560px){.cart-summary{grid-template-columns:1fr}.cart-summary .cart-actions{grid-column:1;grid-row:auto;grid-template-columns:1fr 1fr}}
+`;document.head.appendChild(st);
+// alih checkout keluar cart-actions ke bawah summary
+function movePay(){const s=document.querySelector('.cart-summary'),b=document.getElementById('checkoutBtn');if(s&&b&&b.parentElement!==s)s.appendChild(b);}
+movePay();setInterval(movePay,1500);})();
