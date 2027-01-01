@@ -4433,3 +4433,6 @@ fixPromo();setInterval(fixPromo,1200);})();
 .cart-summary .cart-actions .btn{white-space:normal!important;padding:14px 8px!important;border-radius:15px!important}
 .cart-summary #checkoutBtn{display:block;width:100%;margin-top:10px}
 `;document.head.appendChild(st);})();
+
+// v7.5.4 — buang telefon pelanggan / Tebus Mata dari troli
+(function(){const st=document.createElement('style');st.textContent='#loyaltyPhone,#loyaltyRedeemBtn{display:none!important}';document.head.appendChild(st);})();
