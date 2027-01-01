@@ -533,7 +533,7 @@ function switchView(viewId) {
   if (viewId === 'kdsView') renderKDS();
   if (viewId === 'purchaseView') renderPurchaseView();
   if (viewId === 'invoiceView') renderInvoiceView();
-  if (viewId === 'reportView') renderReports();
+  if (viewId === 'reportView') { renderReports(); if (typeof renderFullReport === 'function') renderFullReport(); }
   if (viewId === 'ownerView') renderOwnerPanel();
   if (viewId === 'masterView') {
     initMasterFormDefaults();
@@ -3348,3 +3348,119 @@ function renderDuitnowCard() {
     showToast(v ? 'QR DuitNow dinamik aktif.' : 'QR DuitNow dibuang.');
   });
 }
+
+// =========================================================================
+// v5.6 — LAPORAN LENGKAP + EKSPORT EXCEL/PDF
+// Julat tarikh, jualan ikut hari/juruwang/produk/kaedah bayaran,
+// untung kasar, stok rendah. Eksport CSV (Excel) dan cetak PDF A4.
+// =========================================================================
+function saleDateKey(s) {
+  const d = new Date(s.date);
+  if (isNaN(d)) return String(s.date || '').slice(0, 10);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function reportRange() {
+  const from = document.getElementById('repFrom');
+  const to = document.getElementById('repTo');
+  const today = new Date().toISOString().slice(0, 10);
+  return { from: (from && from.value) || today.slice(0, 8) + '01', to: (to && to.value) || today };
+}
+function buildReport() {
+  const r = reportRange();
+  const sales = (state.sales || []).filter(s => {
+    const k = saleDateKey(s);
+    return k >= r.from && k <= r.to && !s.voided;
+  });
+  const byDay = {}, byCashier = {}, byProduct = {}, byMethod = {};
+  let total = 0, profit = 0, discount = 0;
+  sales.forEach(s => {
+    total += Number(s.total) || 0;
+    profit += Number(s.profit) || 0;
+    discount += Number(s.discount) || 0;
+    const day = saleDateKey(s);
+    byDay[day] = (byDay[day] || 0) + (Number(s.total) || 0);
+    const cashier = s.cashier || 'Juruwang';
+    byCashier[cashier] = byCashier[cashier] || { count: 0, total: 0 };
+    byCashier[cashier].count++; byCashier[cashier].total += Number(s.total) || 0;
+    byMethod[s.paymentMethod || '-'] = (byMethod[s.paymentMethod || '-'] || 0) + (Number(s.total) || 0);
+    (s.items || []).forEach(it => {
+      byProduct[it.name] = byProduct[it.name] || { qty: 0, total: 0 };
+      byProduct[it.name].qty += Number(it.qty) || 0;
+      byProduct[it.name].total += (Number(it.qty) || 0) * (Number(it.price) || 0);
+    });
+  });
+  const lowStock = (state.products || []).filter(p => Number(p.stock) <= (Number(p.minStock) || 5));
+  return { range: r, sales, byDay, byCashier, byProduct, byMethod, total, profit, discount, lowStock };
+}
+function reportTable(title, rows) {
+  if (!rows.length) return '<h4 style="margin:16px 0 6px">' + title + '</h4><p style="color:var(--muted);font-size:13px">Tiada data.</p>';
+  return '<h4 style="margin:16px 0 6px">' + title + '</h4><table style="width:100%;font-size:13px;border-collapse:collapse">' +
+    rows.map(r => '<tr>' + r.map((c, i) =>
+      '<td style="padding:7px 8px;border-bottom:1px solid #e0f2fe;' + (i === r.length - 1 ? 'text-align:right;font-weight:800' : '') + '">' + escHtml(c) + '</td>').join('') + '</tr>').join('') +
+    '</table>';
+}
+function renderFullReport() {
+  const host = document.getElementById('fullReportHost');
+  if (!host) return;
+  const rep = buildReport();
+  const rm = n => 'RM ' + Number(n).toFixed(2);
+  host.innerHTML =
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0">' +
+    [['Jumlah Jualan', rm(rep.total)], ['Bilangan Resit', rep.sales.length], ['Untung Kasar', rm(rep.profit)], ['Diskaun Diberi', rm(rep.discount)]]
+      .map(x => '<div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:16px;padding:14px;text-align:center"><small style="color:var(--muted)">' + x[0] + '</small><div style="font-size:20px;font-weight:900;color:#075985">' + x[1] + '</div></div>').join('') +
+    '</div>' +
+    reportTable('📅 Jualan Ikut Hari', Object.keys(rep.byDay).sort().map(d => [d, rm(rep.byDay[d])])) +
+    reportTable('👤 Jualan Ikut Juruwang', Object.keys(rep.byCashier).map(c => [c, rep.byCashier[c].count + ' resit', rm(rep.byCashier[c].total)])) +
+    reportTable('💳 Ikut Kaedah Bayaran', Object.keys(rep.byMethod).map(m => [m, rm(rep.byMethod[m])])) +
+    reportTable('🏆 Produk Terlaris', Object.keys(rep.byProduct).sort((a, b) => rep.byProduct[b].total - rep.byProduct[a].total).slice(0, 15)
+      .map(p => [p, rep.byProduct[p].qty + ' unit', rm(rep.byProduct[p].total)])) +
+    reportTable('⚠️ Stok Rendah', rep.lowStock.map(p => [p.name, 'Stok ' + p.stock]));
+}
+function exportReportCsv() {
+  const rep = buildReport();
+  const lines = [['LAPORAN JUALAN', rep.range.from + ' hingga ' + rep.range.to], [],
+    ['Jumlah Jualan', rep.total.toFixed(2)], ['Bilangan Resit', rep.sales.length],
+    ['Untung Kasar', rep.profit.toFixed(2)], ['Diskaun', rep.discount.toFixed(2)], [],
+    ['HARI', 'JUALAN RM'], ...Object.keys(rep.byDay).sort().map(d => [d, rep.byDay[d].toFixed(2)]), [],
+    ['JURUWANG', 'RESIT', 'JUALAN RM'], ...Object.keys(rep.byCashier).map(c => [c, rep.byCashier[c].count, rep.byCashier[c].total.toFixed(2)]), [],
+    ['KAEDAH BAYARAN', 'RM'], ...Object.keys(rep.byMethod).map(m => [m, rep.byMethod[m].toFixed(2)]), [],
+    ['PRODUK', 'UNIT', 'RM'], ...Object.keys(rep.byProduct).map(p => [p, rep.byProduct[p].qty, rep.byProduct[p].total.toFixed(2)]), [],
+    ['STOK RENDAH', 'BAKI'], ...rep.lowStock.map(p => [p.name, p.stock])];
+  const csv = '﻿' + lines.map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = 'Laporan-Jualan-' + rep.range.from + '-' + rep.range.to + '.csv';
+  a.click();
+  if (typeof auditLog === 'function') auditLog('EKSPORT_LAPORAN', rep.range.from + ' hingga ' + rep.range.to, rep.total);
+}
+function printReportPdf() {
+  const rep = buildReport();
+  const host = document.getElementById('fullReportHost');
+  const area = document.getElementById('printArea');
+  if (!area || !host) return;
+  area.className = 'print-a4';
+  area.innerHTML = '<div style="font-family:Arial;padding:10px"><h2>' + escHtml((state.settings && state.settings.shopName) || CURRENT_SHOP_ID) + '</h2>' +
+    '<p>Laporan Jualan ' + rep.range.from + ' hingga ' + rep.range.to + '</p>' + host.innerHTML + '</div>';
+  window.print();
+}
+(function () {
+  const view = document.getElementById('reportView');
+  if (!view || document.getElementById('fullReportHost')) return;
+  const today = new Date().toISOString().slice(0, 10);
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.innerHTML = '<h3>📈 Laporan Lengkap</h3>' +
+    '<div class="owner-row" style="align-items:end">' +
+    '<label style="flex:1">Dari<input type="date" id="repFrom" value="' + today.slice(0, 8) + '01" style="width:100%"></label>' +
+    '<label style="flex:1">Hingga<input type="date" id="repTo" value="' + today + '" style="width:100%"></label>' +
+    '<button class="btn btn-success" id="repShowBtn">Papar</button></div>' +
+    '<div id="fullReportHost"></div>' +
+    '<div class="owner-row" style="margin-top:14px">' +
+    '<button class="btn btn-success" id="repCsvBtn">⬇️ Eksport Excel (CSV)</button>' +
+    '<button class="btn btn-outline" id="repPdfBtn">🖨️ Cetak / Simpan PDF</button></div>';
+  view.appendChild(card);
+  document.getElementById('repShowBtn').addEventListener('click', renderFullReport);
+  document.getElementById('repCsvBtn').addEventListener('click', exportReportCsv);
+  document.getElementById('repPdfBtn').addEventListener('click', printReportPdf);
+  renderFullReport();
+})();
