@@ -4411,3 +4411,13 @@ movePay();setInterval(movePay,1500);})();
 .cart-summary input{width:100%!important}
 .cart-summary .btn{white-space:normal!important;word-break:break-word}
 `;document.head.appendChild(st);})();
+// v7.5.2 — baris promosi troli kemas 2 lajur, tiada limpahan
+(function(){const st=document.createElement('style');st.textContent=`
+#promoUseRow{display:grid!important;grid-template-columns:minmax(0,1fr) auto;gap:8px;width:100%}
+#promoUseRow input{min-width:0!important;width:100%!important}
+.cart-summary .sum-row{flex-wrap:wrap}
+.owner-row{flex-wrap:wrap}
+`;document.head.appendChild(st);
+function fixPromo(){const r=document.getElementById('promoUseRow'),s=document.querySelector('.cart-summary');
+ if(r&&s&&r.parentElement!==s){const total=s.querySelector('.sum-row.total');s.insertBefore(r,total);} }
+fixPromo();setInterval(fixPromo,1200);})();
