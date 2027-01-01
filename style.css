@@ -1192,3 +1192,148 @@ html[data-design] .cart-context-bar { background: var(--surface-soft); color: va
 .nav-toggle.on { background:linear-gradient(145deg,#34d399,#059669); color:#fff; }
 .nav-toggle.off { background:linear-gradient(145deg,#f87171,#dc2626); color:#fff; }
 .brand-logo { cursor:pointer; user-select:none; }
+
+
+/* =========================================================================
+   v4.3 — PAPARAN MODEN 2027 + DESIGN 6 BIRU KEPUTIHAN
+   Font moden Plus Jakarta Sans (tajuk) + Inter (isi), kad lembut,
+   butang pill rata, bayang halus — tiada lagi gaya old school / 3D tebal.
+   ========================================================================= */
+html[data-design="6"] {
+  --bg-grad: linear-gradient(150deg, #f0f9ff 0%, #e0f2fe 45%, #ffffff 100%);
+  --surface: rgba(255,255,255,.82); --surface-solid:#ffffff; --surface-soft:#eaf6fe;
+  --text:#075985; --text-dark:#0c2d48; --muted:#5b7a94; --border:#cdeafb; --radius:20px;
+  --shadow-3d: 0 18px 40px -18px rgba(2,132,199,.35);
+  --shadow-card: 0 10px 26px -12px rgba(2,132,199,.28);
+  --topbar-text:#0c2d48;
+}
+html[data-design="6"] .topbar {
+  background: rgba(255,255,255,.78); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  border-bottom:1px solid #d8f0fd; box-shadow:0 10px 30px -18px rgba(2,132,199,.45);
+}
+html[data-design="6"] .shop-pill { background:#e0f2fe; color:#075985; border-color:#bae6fd; }
+html[data-design="6"] .nav-btn { background:#ffffff; color:#38607f; border:1px solid #d8f0fd; }
+html[data-design="6"] .nav-btn.active {
+  background:linear-gradient(135deg,#38bdf8,#0284c7); color:#fff; border-color:transparent;
+  box-shadow:0 10px 20px -8px rgba(2,132,199,.65);
+}
+
+/* --- Tipografi moden semua design --- */
+body, button, input, select, textarea, .btn, .nav-btn, .form-control {
+  font-family:'Inter','Segoe UI',system-ui,-apple-system,Roboto,sans-serif;
+}
+h1, h2, h3, .brand-info h1, .tables-header h2, .card-box h3, .panel-header,
+.stat-card h2, .product-price, .sum-row.total, .theme-section-title {
+  font-family:'Plus Jakarta Sans','Inter','Segoe UI',system-ui,sans-serif;
+  letter-spacing:-.02em;
+}
+html[data-design="5"] .brand-info h1,
+html[data-design="5"] .tables-header h2,
+html[data-design="5"] .card-box h3,
+html[data-design="5"] .brand-logo { font-family:'Plus Jakarta Sans','Inter',sans-serif; }
+.brand-info h1 { font-size:19px; font-weight:800; }
+.tables-header h2 { font-size:24px; font-weight:800; }
+.card-box h3 { font-size:16.5px; font-weight:800; }
+.form-group label { font-size:12.5px; font-weight:700; letter-spacing:.01em; }
+small, .theme-section-note { line-height:1.55; }
+
+/* --- Permukaan & kad lembut moden --- */
+html[data-design] .panel, html[data-design] .card-box {
+  border-radius:20px; border:1px solid var(--border);
+  box-shadow:0 18px 40px -22px rgba(15,23,42,.28);
+}
+html[data-design] .product-card, html[data-design] .cart-item, html[data-design] .table-card,
+html[data-design] .kds-card, html[data-design] .stat-card, html[data-design] .invoice-card {
+  border-radius:18px; border:1px solid var(--border);
+  box-shadow:0 10px 26px -16px rgba(15,23,42,.25);
+  transition:transform .18s ease, box-shadow .18s ease;
+}
+html[data-design] .product-card:hover { transform:translateY(-3px); box-shadow:0 18px 34px -16px rgba(15,23,42,.32); }
+html[data-design] .modal-card { border-radius:24px; border-bottom:none; box-shadow:0 30px 70px -20px rgba(15,23,42,.45); }
+html[data-design] .data-table-wrap { border-radius:16px; }
+html[data-design] .data-table-wrap th {
+  font-size:11px; text-transform:uppercase; letter-spacing:.08em; font-weight:800;
+}
+html[data-design] .data-table-wrap td { font-size:13.5px; }
+
+/* --- Butang pill rata moden --- */
+.btn, .nav-btn, .cat-pill { border-radius:999px; font-weight:700; transition:transform .15s ease, box-shadow .15s ease, background .15s ease; }
+.btn:hover, .nav-btn:hover { transform:translateY(-1px); }
+.btn:active, .nav-btn:active { transform:translateY(0) scale(.98); }
+html[data-design] .btn-primary { border-bottom:none; box-shadow:0 12px 24px -10px rgba(15,23,42,.45); }
+html[data-design] .btn-success { border-bottom:none; box-shadow:0 12px 24px -10px rgba(5,150,105,.55); }
+html[data-design] .btn-danger { border-bottom:none; box-shadow:0 12px 24px -10px rgba(220,38,38,.5); }
+html[data-design] .btn-warning { border-bottom:none; }
+html[data-design] .btn-outline { border-bottom:1.5px solid var(--border); }
+html[data-design] .nav-btn { border-bottom:1px solid rgba(255,255,255,.28); padding:9px 15px; font-size:13px; }
+html[data-design="2"] .nav-btn, html[data-design="6"] .nav-btn { border-bottom:1px solid var(--border); }
+html[data-design] .brand-logo { border-radius:16px; box-shadow:0 12px 24px -10px rgba(15,23,42,.5); font-weight:800; }
+html[data-design="2"] .brand-logo, html[data-design="5"] .brand-logo { border-radius:16px; }
+.shop-pill, .sync-pill, .stock-badge, .status-badge, .doc-type-pill { border-radius:999px; font-weight:700; }
+
+/* --- Borang moden --- */
+html[data-design] .form-control, html[data-design] .search-box {
+  border-radius:14px; padding:12px 14px; font-size:14px; border:1.5px solid var(--border);
+  transition:border-color .15s ease, box-shadow .15s ease;
+}
+html[data-design] .form-control:focus, html[data-design] .search-box:focus {
+  outline:none; border-color:var(--primary); box-shadow:0 0 0 4px var(--accent-soft);
+}
+html[data-design] .cart-summary, html[data-design] .link-box, html[data-design] .lo-box,
+html[data-design] .inv-total-box { border-radius:18px; }
+html[data-design] .nav-control-row { border-radius:16px; padding:12px 14px; }
+html[data-design] .toast { border-radius:16px; font-weight:700; box-shadow:0 18px 40px -14px rgba(15,23,42,.5); }
+.theme-design-card, .theme-color-btn { border-radius:18px; }
+.theme-design-card .mini { border-radius:12px; }
+
+/* --- Skrolbar halus --- */
+::-webkit-scrollbar { width:10px; height:10px; }
+::-webkit-scrollbar-thumb { background:rgba(100,116,139,.35); border-radius:999px; border:2px solid transparent; background-clip:content-box; }
+::-webkit-scrollbar-track { background:transparent; }
+
+/* Design 7 Navy Premium, 8 Emerald Segar, 9 Arang Neon */
+html[data-design="7"] {
+  --bg-grad: linear-gradient(150deg,#0a1630,#12275c);
+  --surface: rgba(255,255,255,.06); --surface-solid:#16264d; --surface-soft:rgba(255,255,255,.08);
+  --text:#dbe7ff; --text-dark:#e8eefb; --muted:#9db1d8; --border:rgba(255,255,255,.12); --radius:20px;
+  --shadow-3d: 0 24px 50px -22px rgba(0,0,0,.7); --shadow-card:0 14px 30px -16px rgba(0,0,0,.55);
+  --topbar-text:#e8eefb;
+}
+html[data-design="7"] .topbar { background:rgba(13,27,62,.9); border-bottom:1px solid rgba(255,255,255,.1); }
+html[data-design="7"] .nav-btn { background:rgba(255,255,255,.08); color:#c7d5f2; border-color:transparent; }
+html[data-design="7"] .nav-btn.active { background:linear-gradient(135deg,#f5c451,#c9971c); color:#231a02; border-color:transparent; }
+html[data-design="7"] .brand-logo { border-radius:50%; }
+html[data-design="8"] {
+  --bg-grad: linear-gradient(150deg,#ecfdf5,#f7fee7);
+  --surface: rgba(255,255,255,.88); --surface-solid:#ffffff; --surface-soft:#e7f6ee;
+  --text:#065f46; --text-dark:#123128; --muted:#5d7a6b; --border:#d3ecdf; --radius:20px;
+  --shadow-3d: 0 18px 40px -22px rgba(6,95,70,.38); --shadow-card:0 10px 26px -14px rgba(6,95,70,.3);
+  --topbar-text:#123128;
+}
+html[data-design="8"] .topbar { background:rgba(255,255,255,.82); backdrop-filter:blur(18px); border-bottom:1px solid #d9f0e3; }
+html[data-design="8"] .shop-pill { background:#d1fae5; color:#065f46; border-color:#a7f3d0; }
+html[data-design="8"] .nav-btn { background:#fff; color:#3f6656; border:1px solid #e0f2e7; }
+html[data-design="8"] .nav-btn.active { background:linear-gradient(135deg,#10b981,#047857); color:#fff; border-color:transparent; }
+html[data-design="9"] {
+  --bg-grad: radial-gradient(900px 500px at 15% 0%,#312e81,transparent),radial-gradient(800px 500px at 90% 10%,#164e63,transparent),#0b0f17;
+  --surface: rgba(255,255,255,.045); --surface-solid:#141c2b; --surface-soft:rgba(255,255,255,.06);
+  --text:#cbd5e1; --text-dark:#eef2f8; --muted:#93a4bd; --border:rgba(255,255,255,.1); --radius:20px;
+  --shadow-3d: 0 24px 50px -22px rgba(0,0,0,.8); --shadow-card:0 14px 30px -16px rgba(0,0,0,.6);
+  --topbar-text:#eef2f8;
+}
+html[data-design="9"] .topbar { background:rgba(17,24,39,.88); backdrop-filter:blur(18px); border-bottom:1px solid rgba(255,255,255,.09); }
+html[data-design="9"] .nav-btn { background:rgba(255,255,255,.06); color:#aeb9cc; border-color:transparent; }
+html[data-design="9"] .nav-btn.active { background:linear-gradient(135deg,#22d3ee,#6366f1); color:#fff; border-color:transparent; box-shadow:0 0 24px rgba(99,102,241,.5); }
+html[data-design="9"] .btn-primary { background:linear-gradient(135deg,#22d3ee,#6366f1); box-shadow:0 0 26px rgba(99,102,241,.45); }
+html[data-design="9"] .brand-logo { background:linear-gradient(145deg,#22d3ee,#818cf8); color:#08111f; box-shadow:0 0 28px rgba(34,211,238,.45); }
+/* Font fallback sans moden (elak serif sistem) */
+body, button, input, select, textarea, .btn, .nav-btn, .form-control {
+  font-family:'Inter','Segoe UI','Noto Sans',Arial,Helvetica,sans-serif;
+}
+h1, h2, h3, .brand-info h1, .tables-header h2, .card-box h3, .panel-header,
+.stat-card h2, .product-price, .sum-row.total, .theme-section-title {
+  font-family:'Plus Jakarta Sans','Inter','Segoe UI','Noto Sans',Arial,Helvetica,sans-serif;
+}
+html[data-design] .data-table-wrap th { background:var(--surface-soft); color:var(--text); }
+html[data-design] .pass-radio-btn { background:var(--surface-soft); color:var(--text); border:1.5px solid var(--border); border-radius:14px; }
+html[data-design] .pass-radio-btn.active { background:linear-gradient(135deg,var(--primary),var(--primary-dark)); color:#fff; border-color:transparent; }

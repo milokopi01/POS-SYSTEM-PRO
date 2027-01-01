@@ -7,8 +7,11 @@
   <title>Universal POS 3D Pro — Jualan, Invois & LO</title>
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#123a6b" />
-  <script>try{var _t=JSON.parse(localStorage.getItem("POS_THEME_V41")||"null");document.documentElement.dataset.design=String((_t&&_t.design)||1);}catch(e){document.documentElement.dataset.design="1";}</script>
-  <link rel="stylesheet" href="style.css?v=4.2" />
+  <script>try{var _t=JSON.parse(localStorage.getItem("POS_THEME_V41")||"null");document.documentElement.dataset.design=String((_t&&_t.design)||6);}catch(e){document.documentElement.dataset.design="6";}</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css?v=4.3" />
 </head>
 <body>
   <!-- TOPBAR TEMA FORMAL v4.1 -->
@@ -896,11 +899,11 @@
   <div class="modal-backdrop" id="themeModal">
     <div class="modal-card theme-modal-card">
       <h2 style="color:var(--text);">🎨 Tema Formal</h2>
-      <p class="theme-section-note" id="themeCurrentLabel">Tema semasa: Design 1 — Eksekutif Navy Emas · Warna Navy Emas</p>
-      <div class="theme-section-title">1. Pilih Design (5)</div>
+      <p class="theme-section-note" id="themeCurrentLabel">Tema semasa: Design 6 — Biru Keputihan Cair · Warna Biru Cair</p>
+      <div class="theme-section-title">1. Pilih Design (9)</div>
       <p class="theme-section-note">Tekan design untuk terus lihat perubahan. Warna asal design itu akan dipakai dahulu.</p>
       <div class="theme-design-grid" id="themeDesignGrid"></div>
-      <div class="theme-section-title">2. Pilih Warna (10)</div>
+      <div class="theme-section-title">2. Pilih Warna (11)</div>
       <p class="theme-section-note">Mana-mana warna boleh digabung dengan mana-mana design. Pilihan disimpan dalam peranti ini dan kekal selepas refresh.</p>
       <div class="theme-color-grid" id="themeColorGrid"></div>
       <button class="btn btn-primary" id="closeThemeBtn" style="width:100%;">✅ Siap — Guna Tema Ini</button>
@@ -910,6 +913,6 @@
   <div id="printArea"></div>
   <div id="toast" class="toast"></div>
 
-  <script src="app.js?v=4.2"></script>
+  <script src="app.js?v=4.3"></script>
 </body>
 </html>

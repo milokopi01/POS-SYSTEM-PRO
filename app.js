@@ -2005,7 +2005,11 @@ const THEME_DESIGNS = [
   { id: 2, name: 'Platinum Minimalis', note: 'Bersih & moden', defaultColor: 5, miniTop: '#ffffff', miniAccent: '#0f766e', miniCard: '#e5e7eb' },
   { id: 3, name: 'Emerald Korporat', note: 'Formal & segar', defaultColor: 2, miniTop: '#0a6b4f', miniAccent: '#c8a24a', miniCard: '#dcebe3' },
   { id: 4, name: 'Arang Gelap Eksekutif', note: 'Mod gelap premium', defaultColor: 7, miniTop: '#232a38', miniAccent: '#7dd3fc', miniCard: '#39445a' },
-  { id: 5, name: 'Merah Diraja Klasik', note: 'Formal klasik', defaultColor: 3, miniTop: '#701627', miniAccent: '#c9971c', miniCard: '#f0e4cb' }
+  { id: 5, name: 'Merah Diraja Klasik', note: 'Formal klasik', defaultColor: 3, miniTop: '#701627', miniAccent: '#c9971c', miniCard: '#f0e4cb' },
+  { id: 6, name: 'Biru Keputihan Cair', note: 'Moden bersih & segar', defaultColor: 11, miniTop: '#e0f2fe', miniAccent: '#38bdf8', miniCard: '#bae6fd' },
+  { id: 7, name: 'Navy Premium', note: 'Moden mewah SaaS', defaultColor: 1, miniTop: '#0d1b3e', miniAccent: '#f5c451', miniCard: '#2b3f6e' },
+  { id: 8, name: 'Emerald Segar', note: 'Moden mesra & hidup', defaultColor: 2, miniTop: '#ecfdf5', miniAccent: '#10b981', miniCard: '#a7f3d0' },
+  { id: 9, name: 'Arang Neon', note: 'Moden dashboard 2027', defaultColor: 6, miniTop: '#111827', miniAccent: '#22d3ee', miniCard: '#312e81' }
 ];
 const THEME_COLORS = [
   { id: 1, name: 'Navy Emas', primary: '#1d4e89', dark: '#123a6b', deep: '#0a1f3d', accent: '#c9971c', accentSoft: '#f7ead2', accentText: '#10233f' },
@@ -2017,9 +2021,10 @@ const THEME_COLORS = [
   { id: 7, name: 'Arang Perak', primary: '#3a4356', dark: '#232a38', deep: '#14181f', accent: '#7dd3fc', accentSoft: '#e0f2fe', accentText: '#0b2233' },
   { id: 8, name: 'Bronze Klasik', primary: '#9a5b24', dark: '#7c4a21', deep: '#4a2c12', accent: '#d97706', accentSoft: '#fdeeda', accentText: '#ffffff' },
   { id: 9, name: 'Hitam Emas', primary: '#262626', dark: '#111111', deep: '#000000', accent: '#d4af37', accentSoft: '#f5ecd2', accentText: '#111111' },
-  { id: 10, name: 'Graphite Amber', primary: '#4b5563', dark: '#374151', deep: '#1f2937', accent: '#f59e0b', accentSoft: '#fef3c7', accentText: '#3a2703' }
+  { id: 10, name: 'Graphite Amber', primary: '#4b5563', dark: '#374151', deep: '#1f2937', accent: '#f59e0b', accentSoft: '#fef3c7', accentText: '#3a2703' },
+  { id: 11, name: 'Biru Cair', primary: '#38bdf8', dark: '#0284c7', deep: '#075985', accent: '#7dd3fc', accentSoft: '#e0f2fe', accentText: '#ffffff' }
 ];
-let currentTheme = { design: 1, color: 1 };
+let currentTheme = { design: 6, color: 11 };
 try {
   const savedTheme = JSON.parse(localStorage.getItem('POS_THEME_V41') || 'null');
   if (savedTheme && THEME_DESIGNS.some(d => d.id === savedTheme.design) && THEME_COLORS.some(c => c.id === savedTheme.color)) {
