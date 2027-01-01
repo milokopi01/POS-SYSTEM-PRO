@@ -1,1 +1,15 @@
-<!DOCTYPE html><html lang="ms"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=../?kedai=KANTIN-SMK-SUNGAI-KOB"><title>POS-SYSTEM-PRO</title></head><body><script>location.replace("../?kedai=KANTIN-SMK-SUNGAI-KOB");</script></body></html>
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<title>POS-SYSTEM-PRO</title>
+<base href="/POS-SYSTEM-PRO/">
+<script>
+// Muat app terus di alamat pendek ini — URL tidak bertukar jadi ?kedai=
+fetch('/POS-SYSTEM-PRO/index.html').then(function(r){return r.text();}).then(function(html){
+  document.open(); document.write(html); document.close();
+});
+</script>
+</head>
+<body></body>
+</html>
