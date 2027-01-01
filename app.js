@@ -124,7 +124,7 @@ async function apiPost(payload) {
   const res = await fetch(WEB_APP_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ shopId: CURRENT_SHOP_ID, ...payload })
+    body: JSON.stringify({ shopId: CURRENT_SHOP_ID, token: (typeof shopToken === 'function' ? shopToken() : ''), ...payload })
   });
   return await res.json();
 }
@@ -2843,7 +2843,8 @@ async function ownerLoadShops() {
       '<button class="btn btn-outline" data-owner-status="' + escHtml(s.shopId) + '|' + (active ? 'GANTUNG' : 'AKTIF') + '">' + (active ? 'Gantung' : 'Aktifkan') + '</button></div>' +
       '<div class="owner-link">' + escHtml(shopShortLink(s.shopId)) + '</div>' +
       '<div class="owner-row"><button class="btn btn-outline" data-owner-copy="' + escHtml(s.shopId) + '">📋 Salin Link</button>' +
-      '<button class="btn btn-success" data-owner-poster="' + escHtml(s.shopId) + '|' + escHtml(s.shopName || s.shopId) + '">🖨️ Poster QR</button></div></div>';
+      '<button class="btn btn-success" data-owner-poster="' + escHtml(s.shopId) + '|' + escHtml(s.shopName || s.shopId) + '">🖨️ Poster QR</button>' +
+      '<button class="btn btn-outline" data-owner-token="' + escHtml(s.shopId) + '">🔑 Token</button></div></div>';
   }).join('') || '<p class="muted">Tiada kedai.</p>';
   list.querySelectorAll('[data-owner-save]').forEach(b => b.addEventListener('click', async () => {
     const code = b.dataset.ownerSave;
@@ -2867,6 +2868,15 @@ async function ownerLoadShops() {
     const r = await apiPost({ action: 'updateShopStatus', masterPass: ownerPass47, targetShopId: code, status });
     showToast(r.ok ? code + ' kini ' + status + '.' : 'Gagal tukar status.');
     if (r.ok) ownerLoadShops();
+  }));
+  list.querySelectorAll('[data-owner-token]').forEach(b => b.addEventListener('click', async () => {
+    if (!confirm('Jana token baharu untuk ' + b.dataset.ownerToken + '? Link lama tanpa token baharu tidak boleh hantar data.')) return;
+    const res = await apiPost({ action: 'rotateToken', shopId: b.dataset.ownerToken, masterPass: ownerPass47 });
+    if (res && res.ok && res.token) {
+      const link = shopShortLink(b.dataset.ownerToken) + '?t=' + res.token;
+      try { await navigator.clipboard.writeText(link); showToast('Link token disalin. Hantar kepada pembeli.'); }
+      catch (e) { prompt('Salin link token ini:', link); }
+    } else showToast('Gagal jana token.');
   }));
   list.querySelectorAll('[data-owner-poster]').forEach(b => b.addEventListener('click', () => {
     const [code, name] = b.dataset.ownerPoster.split('|');
@@ -3598,3 +3608,19 @@ function renderEinvoiceCard() {
   }
   renderEinvoiceCard();
 })();
+
+// =========================================================================
+// v5.8 — TOKEN KESELAMATAN SETIAP KEDAI
+// Pemilik jana token dalam panel pemilik, link pengguna bawa token sekali,
+// app simpan token pada peranti dan hantar bersama setiap data.
+// Token lama tidak sah selepas pemilik jana token baharu.
+// =========================================================================
+function shopToken() {
+  const fromUrl = new URLSearchParams(location.search).get('t');
+  if (fromUrl) {
+    try { localStorage.setItem('POS_TOKEN_' + CURRENT_SHOP_ID, fromUrl); } catch (e) {}
+    return fromUrl;
+  }
+  try { return localStorage.getItem('POS_TOKEN_' + CURRENT_SHOP_ID) || ''; } catch (e) { return ''; }
+}
+shopToken();

@@ -24,7 +24,7 @@ const DB_SCHEMAS = {
     'status', 'expiryDate', 'ownerPassword', 'paperSize', 'taxRate',
     'serviceRate', 'tableCount', 'receiptFooter', 'qrImage', 'isSetupDone', 'createdAt',
     'regNo', 'shopEmail', 'bankName', 'bankAccount', 'bankHolder',
-    'invoicePrefix', 'paymentTermsDays', 'signatoryName', 'signatoryTitle', 'navHidden', 'folderId', 'spreadsheetId', 'staffJson', 'duitnowPayload', 'tinNo', 'msicCode'
+    'invoicePrefix', 'paymentTermsDays', 'signatoryName', 'signatoryTitle', 'navHidden', 'folderId', 'spreadsheetId', 'staffJson', 'duitnowPayload', 'tinNo', 'msicCode', 'shopToken'
   ],
   'Products': [
     'shopId', 'id', 'barcode', 'name', 'category', 'costPrice', 'price', 'stock', 'minStock', 'icon'
@@ -256,6 +256,13 @@ function doPost(e) {
     const shopId = (body.shopId || 'DEMO01').trim().toUpperCase();
 
     setShopContext(shopId);
+    if (action !== 'registerShop' && action !== 'updateShopStatus' && action !== 'rotateToken' && action !== 'getAllShops') {
+      const shopRow = findShopRow(shopId);
+      const savedToken = shopRow ? String(shopRow.shopToken || '') : '';
+      if (savedToken && String(body.token || '') !== savedToken) {
+        return jsonResponse({ ok: false, error: 'Token kedai tidak sah. Minta link baharu dari pemilik.' });
+      }
+    }
     if (action === 'syncBatch') {
       return jsonResponse(handleSyncBatch(shopId, body));
     }
@@ -263,6 +270,8 @@ function doPost(e) {
     switch (action) {
       case 'registerShop':
         return handleRegisterShop(body);
+      case 'rotateToken':
+        return handleRotateToken(body);
       case 'updateShopStatus':
         return handleUpdateShopStatus(body);
       case 'saveSettings':
@@ -1006,4 +1015,16 @@ function handleSaveAudit(shopId, e) {
   if (rows.some(x => String(x.id) === String(e.id))) return { ok: true, duplicate: true };
   sh.appendRow([shopId, e.id || '', e.ts || new Date().toISOString(), e.cashier || '', e.action || '', e.detail || '', Number(e.amount) || 0]);
   return { ok: true };
+}
+
+function handleRotateToken(body) {
+  if (String(body.masterPass || '') !== MASTER_PASS) return { ok: false, error: 'Kata laluan pemilik salah.' };
+  const shopId = String(body.shopId || '').trim().toUpperCase();
+  const sh = getSheetSafe('Shops');
+  const shops = sheetToObjects(sh);
+  const target = shops.find(x => String(x.shopId || '').trim().toUpperCase() === shopId);
+  if (!target) return { ok: false, error: 'Kedai tidak ditemui.' };
+  const token = Utilities.getUuid().replace(/-/g, '').slice(0, 24);
+  sh.getRange(target._row, 34).setValue(token);
+  return { ok: true, token: token };
 }
