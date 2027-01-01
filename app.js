@@ -4421,3 +4421,15 @@ movePay();setInterval(movePay,1500);})();
 function fixPromo(){const r=document.getElementById('promoUseRow'),s=document.querySelector('.cart-summary');
  if(r&&s&&r.parentElement!==s){const total=s.querySelector('.sum-row.total');s.insertBefore(r,total);} }
 fixPromo();setInterval(fixPromo,1200);})();
+
+// v7.5.3 — troli susun menegak kemas, butang tidak sempit
+(function(){const st=document.createElement('style');st.textContent=`
+.cart-summary{display:block!important;overflow:hidden}
+.cart-summary .sum-row{display:flex!important;justify-content:space-between;align-items:center;gap:12px;padding:7px 0;flex-wrap:nowrap}
+.cart-summary .sum-row input{width:110px!important;flex:0 0 110px}
+#promoUseRow{display:grid!important;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin:10px 0;width:100%}
+#promoUseRow input{min-width:0!important;width:100%!important}
+.cart-summary .cart-actions{display:grid!important;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.cart-summary .cart-actions .btn{white-space:normal!important;padding:14px 8px!important;border-radius:15px!important}
+.cart-summary #checkoutBtn{display:block;width:100%;margin-top:10px}
+`;document.head.appendChild(st);})();
