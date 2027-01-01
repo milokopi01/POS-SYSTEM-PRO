@@ -3006,3 +3006,67 @@ async function downloadQrPoster(code, name, link) {
     syncBtn.parentNode.insertBefore(b, syncBtn);
   }
 })();
+
+// =========================================================================
+// v5.3 — 3 gaya butang menu boleh pilih (Drawer / Terapung / Grid)
+// Butang tepi duduk dalam satu butang Menu baharu, lebih kemas.
+// Admin tetap kawal view/hide melalui Kawalan Butang Juruwang.
+// =========================================================================
+const POS_MENUS = [
+  { id: 'a', name: 'A · Drawer Kiri', desc: 'Panel menu meluncur dari kiri' },
+  { id: 'b', name: 'B · Terapung', desc: 'Butang bulat kanan bawah' },
+  { id: 'c', name: 'C · Menu + Grid', desc: 'Butang besar, fungsi grid kemas' }
+];
+function applyMenuStyle(id, save) {
+  if (!POS_MENUS.some(m => m.id === id)) id = 'b';
+  document.documentElement.dataset.menu = id;
+  document.body.classList.remove('menu-open');
+  if (save) { try { localStorage.setItem('POS_MENU_V53', id); } catch (e) {} }
+  document.querySelectorAll('[data-menu-pick]').forEach(el => {
+    el.classList.toggle('active', el.dataset.menuPick === id);
+  });
+}
+function renderMenuPicker() {
+  const grid = document.getElementById('menuStyleGrid');
+  if (!grid) return;
+  const current = document.documentElement.dataset.menu || 'b';
+  grid.innerHTML = POS_MENUS.map(m =>
+    '<button type="button" class="layout-card' + (m.id === current ? ' active' : '') + '" data-menu-pick="' + m.id + '">' +
+    '<span class="layout-name">' + m.name + '</span><span class="layout-desc">' + m.desc + '</span></button>').join('');
+  grid.querySelectorAll('[data-menu-pick]').forEach(el => {
+    el.addEventListener('click', () => applyMenuStyle(el.dataset.menuPick, true));
+  });
+}
+(function () {
+  // Butang Menu baharu
+  if (!document.getElementById('menuMainBtn')) {
+    const b = document.createElement('button');
+    b.id = 'menuMainBtn';
+    b.type = 'button';
+    b.innerHTML = '☰<span>Menu</span>';
+    b.setAttribute('aria-label', 'Buka menu utama');
+    b.addEventListener('click', () => document.body.classList.toggle('menu-open'));
+    document.body.appendChild(b);
+    const backdrop = document.createElement('div');
+    backdrop.id = 'menuBackdrop';
+    backdrop.addEventListener('click', () => document.body.classList.remove('menu-open'));
+    document.body.appendChild(backdrop);
+  }
+  // Pilih fungsi -> menu tutup sendiri
+  document.querySelectorAll('.nav-tabs .nav-btn').forEach(btn => {
+    btn.addEventListener('click', () => document.body.classList.remove('menu-open'));
+  });
+  // Pemilih dalam modal Tema
+  const themeBody = document.querySelector('#themeModal .modal-card');
+  if (themeBody && !document.getElementById('menuStyleGrid')) {
+    const sec = document.createElement('div');
+    sec.innerHTML = '<h4 style="margin:18px 0 8px">4. Pilih Butang Menu (3)</h4>' +
+      '<div class="layout-grid" id="menuStyleGrid"></div>' +
+      '<p style="font-size:12px;color:var(--muted);margin-top:8px">Butang tepi duduk dalam satu butang Menu. Admin kawal butang mana juruwang nampak di Master Admin → Kawalan Butang Juruwang.</p>';
+    themeBody.appendChild(sec);
+  }
+  let saved = 'b';
+  try { saved = localStorage.getItem('POS_MENU_V53') || 'b'; } catch (e) {}
+  applyMenuStyle(saved, false);
+  renderMenuPicker();
+})();

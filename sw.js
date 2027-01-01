@@ -1,5 +1,5 @@
-const CACHE_NAME = 'universal-pos-admin-logo-v5-2';
-const ASSETS = ['./', './index.html', './style.css?v=5.2', './app.js?v=5.2', './manifest.json'];
+const CACHE_NAME = 'universal-pos-butang-menu-v5-3';
+const ASSETS = ['./', './index.html', './style.css?v=5.3', './app.js?v=5.3', './manifest.json'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(ASSETS)));
