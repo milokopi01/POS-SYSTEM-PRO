@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * UNIVERSAL POS 3D PRO v4.5.1 (SAAS MULTI-KEDAI + BELIAN STOK + INVOIS/LO)
+ * UNIVERSAL POS 3D PRO v4.8 (SAAS MULTI-KEDAI + BELIAN STOK + INVOIS/LO)
  * =========================================================================
  * Pangkalan Data Utama: Google Sheets
  *
@@ -24,7 +24,7 @@ const DB_SCHEMAS = {
     'status', 'expiryDate', 'ownerPassword', 'paperSize', 'taxRate',
     'serviceRate', 'tableCount', 'receiptFooter', 'qrImage', 'isSetupDone', 'createdAt',
     'regNo', 'shopEmail', 'bankName', 'bankAccount', 'bankHolder',
-    'invoicePrefix', 'paymentTermsDays', 'signatoryName', 'signatoryTitle', 'navHidden'
+    'invoicePrefix', 'paymentTermsDays', 'signatoryName', 'signatoryTitle', 'navHidden', 'folderId', 'spreadsheetId'
   ],
   'Products': [
     'shopId', 'id', 'barcode', 'name', 'category', 'costPrice', 'price', 'stock', 'minStock', 'icon'
@@ -93,6 +93,11 @@ function setupDatabase() {
     ensureSheetSchema(sh, schemas[sheetName]);
   });
 
+  // Setiap akaun pengguna: folder + database berasingan (migrasi sekali)
+  sheetToObjects(getSheetSafe('Shops')).forEach(function(shop) {
+    try { migrateShopToOwnFolder(shop); } catch (e) {}
+  });
+
   // Cipta Kedai Demo lalai jika belum ada
   const shopSheet = ss.getSheetByName('Shops');
   if (shopSheet.getLastRow() === 1) {
@@ -101,7 +106,7 @@ function setupDatabase() {
       'No. 12, Jalan Utama, Selama, Perak', 'AKTIF', '2099-12-31',
       '888888', '80', 0, 0, 12, 'Terima kasih! Sila datang lagi.', '', true,
       new Date().toISOString(),
-      '', '', '', '', '', 'INV', 30, '', 'Pengurus / Pemilik Perniagaan', '[]'
+      '', '', '', '', '', 'INV', 30, '', 'Pengurus / Pemilik Perniagaan', '[]', '', ''
     ]);
   }
 }
@@ -112,8 +117,66 @@ function jsonResponse(obj) {
     .setMimeType(ContentService.MimeType.JSON);
 }
 
+let CURRENT_SHOP_SS = null;
+let CURRENT_SHOP_ROW = null;
+function registrySheet() { return getSheetSafe('Shops'); }
+function findShopRow(shopId) {
+  return sheetToObjects(SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Shops') || getSheetSafe('Shops'))
+    .find(s => String(s.shopId || '').trim().toUpperCase() === String(shopId || '').trim().toUpperCase()) || null;
+}
+function setShopContext(shopId) {
+  CURRENT_SHOP_ROW = findShopRow(shopId);
+  CURRENT_SHOP_SS = null;
+  if (CURRENT_SHOP_ROW && CURRENT_SHOP_ROW.spreadsheetId) {
+    try { CURRENT_SHOP_SS = SpreadsheetApp.openById(String(CURRENT_SHOP_ROW.spreadsheetId)); } catch (_) { CURRENT_SHOP_SS = null; }
+  }
+  return CURRENT_SHOP_ROW;
+}
+function parentFolder() {
+  const parents = DriveApp.getFileById(SpreadsheetApp.getActiveSpreadsheet().getId()).getParents();
+  return parents.hasNext() ? parents.next() : DriveApp.getRootFolder();
+}
+function createShopFolderDatabase(shopId, shopName, shopType) {
+  const folder = parentFolder().createFolder(shopId + ' - ' + shopName);
+  const ss = SpreadsheetApp.create('Database ' + shopId);
+  DriveApp.getFileById(ss.getId()).moveTo(folder);
+  Object.keys(DB_SCHEMAS).forEach(function(name) {
+    if (name === 'Shops') return;
+    let sh = ss.getSheetByName(name) || ss.insertSheet(name);
+    ensureSheetSchema(sh, DB_SCHEMAS[name]);
+  });
+  const first = ss.getSheets()[0];
+  if (first && !DB_SCHEMAS[first.getName()]) ss.deleteSheet(first);
+  const prodSheet = ss.getSheetByName('Products');
+  getStarterProductsByType(shopId, shopType).forEach(r => prodSheet.appendRow(r));
+  folder.createFolder('Resit Bukti');
+  return { folderId: folder.getId(), spreadsheetId: ss.getId() };
+}
+function migrateShopToOwnFolder(shop) {
+  if (shop.spreadsheetId) return shop;
+  const created = createShopFolderDatabase(shop.shopId, shop.shopName || shop.shopId, shop.shopType || 'UNIVERSAL');
+  const target = SpreadsheetApp.openById(created.spreadsheetId);
+  const master = SpreadsheetApp.getActiveSpreadsheet();
+  ['Products','Purchases','Tables','KDS','Sales','Invoices','Customers','SyncLog'].forEach(function(name) {
+    const src = master.getSheetByName(name); if (!src) return;
+    const rows = sheetToObjects(src).filter(r => String(r.shopId || '').trim().toUpperCase() === String(shop.shopId).toUpperCase());
+    if (!rows.length) return;
+    const dst = target.getSheetByName(name);
+    const headers = DB_SCHEMAS[name];
+    // elak pendua produk contoh: kosongkan tab sasaran dahulu untuk Products
+    if (name === 'Products' && dst.getLastRow() > 1) dst.getRange(2, 1, dst.getLastRow() - 1, headers.length).clearContent();
+    const values = rows.map(r => headers.map(h => r[h] === undefined ? '' : r[h]));
+    dst.getRange(dst.getLastRow() + 1, 1, values.length, headers.length).setValues(values);
+  });
+  const sh = getSheetSafe('Shops');
+  sh.getRange(shop._row, 28).setValue(created.folderId);
+  sh.getRange(shop._row, 29).setValue(created.spreadsheetId);
+  shop.folderId = created.folderId; shop.spreadsheetId = created.spreadsheetId;
+  return shop;
+}
+
 function getSheetSafe(name) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = (name === 'Shops' || !CURRENT_SHOP_SS) ? SpreadsheetApp.getActiveSpreadsheet() : CURRENT_SHOP_SS;
   let sh = ss.getSheetByName(name);
   if (!sh) {
     sh = ss.insertSheet(name);
@@ -163,7 +226,7 @@ function doGet(e) {
     }
 
     if (action === 'getShopData') {
-      return jsonResponse(handleGetShopData(shopId));
+      setShopContext(shopId); return jsonResponse(handleGetShopData(shopId));
     }
 
     if (action === 'getAllShops') {
@@ -172,7 +235,7 @@ function doGet(e) {
         return jsonResponse({ ok: false, error: 'Akses Master Admin tidak sah.' });
       }
       const shops = sheetToObjects(getSheetSafe('Shops'));
-      return jsonResponse({ ok: true, shops: shops });
+      return jsonResponse({ ok: true, shops: shops.map(function(s){ var x=Object.assign({},s); delete x.ownerPassword; return x; }) });
     }
 
     return jsonResponse({ ok: false, error: 'Tindakan GET tidak dikenali: ' + action });
@@ -189,6 +252,7 @@ function doPost(e) {
     const action = body.action || '';
     const shopId = (body.shopId || 'DEMO01').trim().toUpperCase();
 
+    setShopContext(shopId);
     if (action === 'syncBatch') {
       return jsonResponse(handleSyncBatch(shopId, body));
     }
@@ -495,11 +559,13 @@ function handleRegisterShop(body) {
     '',
     false,
     new Date().toISOString(),
-    '', '', '', '', '', 'INV', 30, '', 'Pengurus / Pemilik Perniagaan', '[]'
+    '', '', '', '', '', 'INV', 30, '', 'Pengurus / Pemilik Perniagaan', '[]', '', ''
   ]);
 
-  const prodSheet = getSheetSafe('Products');
-  getStarterProductsByType(newId, shopType).forEach(r => prodSheet.appendRow(r));
+  const created = createShopFolderDatabase(newId, body.shopName || 'KEDAI BARU', shopType);
+  const row = sh.getLastRow();
+  sh.getRange(row, 28).setValue(created.folderId);
+  sh.getRange(row, 29).setValue(created.spreadsheetId);
 
   return { ok: true, shopId: newId, ownerPassword: ownerPassword };
 }
@@ -654,9 +720,16 @@ function getProofFolder() {
 function saveProofImage(shopId, receiptNo, proofDataUrl) {
   if (!proofDataUrl || String(proofDataUrl).indexOf('base64,') < 0) return '';
   try {
-    const folderName = 'POS-SYSTEM-PRO Resit Bukti';
-    const folders = DriveApp.getFoldersByName(folderName);
-    const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(folderName);
+    let folder = null;
+    const shopRow = (CURRENT_SHOP_ROW && String(CURRENT_SHOP_ROW.shopId).toUpperCase() === String(shopId).toUpperCase())
+      ? CURRENT_SHOP_ROW : findShopRow(shopId);
+    if (shopRow && shopRow.folderId) {
+      const shopFolder = DriveApp.getFolderById(String(shopRow.folderId));
+      const subs = shopFolder.getFoldersByName('Resit Bukti');
+      folder = subs.hasNext() ? subs.next() : shopFolder.createFolder('Resit Bukti');
+    } else {
+      folder = getProofFolder();
+    }
     const base64 = String(proofDataUrl).split('base64,')[1];
     const blob = Utilities.newBlob(Utilities.base64Decode(base64), 'image/jpeg',
       shopId + '-' + String(receiptNo || 'resit').replace(/[^A-Za-z0-9-]/g, '') + '.jpg');

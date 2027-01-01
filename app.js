@@ -2756,3 +2756,147 @@ function renderLayoutPicker() {
 const _navTabs = document.querySelector('.nav-tabs');
 if (_navTabs) document.body.appendChild(_navTabs);
 applyLayout(currentLayout, false);
+
+// =========================================================================
+// v4.7 — LINK PEMILIK (kawal tarikh tamat sahaja) + LINK PENGGUNA ASAS
+// Pemilik: ?pemilik=1 · Pengguna: ?kedai=KOD (fungsi asas kekal, terkunci)
+// =========================================================================
+const _params47 = new URLSearchParams(location.search);
+const IS_OWNER_LINK = _params47.get('pemilik') === '1';
+const IS_USER_LINK = !!_params47.get('kedai') && !IS_OWNER_LINK;
+
+function shopUserLink(code) {
+  return location.origin + location.pathname + '?kedai=' + encodeURIComponent(code);
+}
+function expiryLocked() {
+  const s = state.settings || {};
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const exp = s.expiryDate ? new Date(String(s.expiryDate).slice(0, 10) + 'T00:00:00') : null;
+  if (s.status && String(s.status).toUpperCase() !== 'AKTIF') return 'Akaun ini digantung oleh pemilik.';
+  if (exp && exp < today) return 'Lesen tamat pada ' + String(s.expiryDate).slice(0, 10) + '.';
+  return '';
+}
+function applyUserLinkLock() {
+  if (!IS_USER_LINK) return;
+  // Fungsi asas kekal sahaja: Jualan, Pelayan, Dapur. Selebihnya tiada.
+  ['purchase', 'invoice', 'report', 'owner', 'master', 'theme'].forEach(k => {
+    document.querySelectorAll('[data-nav="' + k + '"]').forEach(el => { el.style.display = 'none'; });
+  });
+  const locked = expiryLocked();
+  let overlay = document.getElementById('expiryLockOverlay');
+  if (locked) {
+    if (!overlay) {
+      overlay = document.createElement('div');
+      overlay.id = 'expiryLockOverlay';
+      overlay.className = 'expiry-lock';
+      document.body.appendChild(overlay);
+    }
+    overlay.innerHTML = '<div class="expiry-lock-card"><div style="font-size:52px">🔒</div>' +
+      '<h2>Lesen Tamat</h2><p>' + escHtml(locked) + '</p>' +
+      '<p>Data kedai anda selamat. Hubungi pemilik untuk sambung lesen, kemudian refresh app ini.</p></div>';
+    overlay.style.display = 'flex';
+  } else if (overlay) {
+    overlay.style.display = 'none';
+  }
+}
+
+let ownerPass47 = '';
+async function ownerLoadShops() {
+  const list = document.getElementById('ownerShopList');
+  list.innerHTML = '<p class="muted">Memuatkan senarai kedai…</p>';
+  const res = await apiGet({ action: 'getAllShops', masterPass: ownerPass47 });
+  if (!res.ok) { list.innerHTML = '<p class="muted">Kata laluan pemilik tidak sah.</p>'; return; }
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  list.innerHTML = (res.shops || []).map(s => {
+    const exp = String(s.expiryDate || '').slice(0, 10);
+    const expired = exp && new Date(exp + 'T00:00:00') < today;
+    const active = String(s.status || 'AKTIF').toUpperCase() === 'AKTIF';
+    return '<div class="owner-shop"><div class="owner-shop-head"><div><b>' + escHtml(s.shopName || s.shopId) + '</b>' +
+      '<div class="muted">' + escHtml(s.shopId) + ' · ' + escHtml(s.shopType || '') + '</div></div>' +
+      '<span class="owner-badge ' + (expired || !active ? 'bad' : 'ok') + '">' + (!active ? 'DIGANTUNG' : expired ? 'TAMAT' : 'AKTIF') + '</span></div>' +
+      '<label class="muted">Tarikh tamat lesen</label>' +
+      '<div class="owner-row"><input type="date" class="form-control" id="exp-' + escHtml(s.shopId) + '" value="' + escHtml(exp) + '">' +
+      '<button class="btn btn-primary" data-owner-save="' + escHtml(s.shopId) + '">Simpan</button></div>' +
+      '<div class="owner-row"><button class="btn btn-outline" data-owner-add="' + escHtml(s.shopId) + '|1">+1 Bulan</button>' +
+      '<button class="btn btn-outline" data-owner-add="' + escHtml(s.shopId) + '|12">+1 Tahun</button>' +
+      '<button class="btn btn-outline" data-owner-status="' + escHtml(s.shopId) + '|' + (active ? 'GANTUNG' : 'AKTIF') + '">' + (active ? 'Gantung' : 'Aktifkan') + '</button></div>' +
+      '<div class="owner-link">' + escHtml(shopUserLink(s.shopId)) + '</div>' +
+      '<button class="btn btn-outline" style="width:100%" data-owner-copy="' + escHtml(s.shopId) + '">📋 Salin Link Pengguna</button></div>';
+  }).join('') || '<p class="muted">Tiada kedai.</p>';
+  list.querySelectorAll('[data-owner-save]').forEach(b => b.addEventListener('click', async () => {
+    const code = b.dataset.ownerSave;
+    const val = document.getElementById('exp-' + code).value;
+    const r = await apiPost({ action: 'updateShopStatus', masterPass: ownerPass47, targetShopId: code, expiryDate: val });
+    showToast(r.ok ? 'Tarikh tamat ' + code + ' disimpan.' : 'Gagal simpan.');
+    if (r.ok) ownerLoadShops();
+  }));
+  list.querySelectorAll('[data-owner-add]').forEach(b => b.addEventListener('click', async () => {
+    const [code, months] = b.dataset.ownerAdd.split('|');
+    const cur = document.getElementById('exp-' + code).value;
+    const base = cur && new Date(cur + 'T00:00:00') > today ? new Date(cur + 'T00:00:00') : new Date(today);
+    base.setMonth(base.getMonth() + Number(months));
+    const val = base.toISOString().slice(0, 10);
+    const r = await apiPost({ action: 'updateShopStatus', masterPass: ownerPass47, targetShopId: code, expiryDate: val, status: 'AKTIF' });
+    showToast(r.ok ? code + ' dilanjutkan hingga ' + val + '.' : 'Gagal lanjutkan.');
+    if (r.ok) ownerLoadShops();
+  }));
+  list.querySelectorAll('[data-owner-status]').forEach(b => b.addEventListener('click', async () => {
+    const [code, status] = b.dataset.ownerStatus.split('|');
+    const r = await apiPost({ action: 'updateShopStatus', masterPass: ownerPass47, targetShopId: code, status });
+    showToast(r.ok ? code + ' kini ' + status + '.' : 'Gagal tukar status.');
+    if (r.ok) ownerLoadShops();
+  }));
+  list.querySelectorAll('[data-owner-copy]').forEach(b => b.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(shopUserLink(b.dataset.ownerCopy)); showToast('Link pengguna disalin.'); }
+    catch (_) { showToast(shopUserLink(b.dataset.ownerCopy)); }
+  }));
+}
+function initOwnerLink() {
+  if (!IS_OWNER_LINK) return;
+  const wrap = document.createElement('div');
+  wrap.id = 'ownerPanel';
+  wrap.className = 'owner-panel';
+  const defExp = new Date(); defExp.setMonth(defExp.getMonth() + 1);
+  wrap.innerHTML = '<div class="owner-card"><h2>👑 Panel Pemilik</h2>' +
+    '<p class="muted">Kawal tarikh tamat lesen setiap kedai/cawangan. Pengguna hanya guna fungsi asas kekal melalui link mereka.</p>' +
+    '<div id="ownerLogin"><label class="muted">Kata laluan pemilik</label>' +
+    '<input type="password" class="form-control" id="ownerPassInput" placeholder="••••••">' +
+    '<button class="btn btn-primary" id="ownerLoginBtn" style="width:100%;margin-top:10px">Masuk Panel Pemilik</button></div>' +
+    '<div id="ownerMain" style="display:none"><h3>➕ Daftar Kedai / Cawangan Baharu</h3>' +
+    '<input class="form-control" id="newOwnerShopName" placeholder="Nama kedai, cth KANTIN SMK SUNGAI KOB">' +
+    '<input class="form-control" id="newOwnerShopCode" placeholder="Kod link, cth KANTIN-SMK-SUNGAI-KOB" style="margin-top:8px">' +
+    '<div class="owner-row" style="margin-top:8px"><select class="form-control" id="newOwnerShopType">' +
+    '<option value="FNB">Kantin / F&B</option><option value="RUNCIT">Pasaraya / Runcit</option>' +
+    '<option value="UNIVERSAL">Universal</option><option value="BUTIK">Butik</option><option value="BENGKEL">Bengkel</option></select>' +
+    '<input type="date" class="form-control" id="newOwnerShopExpiry" value="' + defExp.toISOString().slice(0, 10) + '"></div>' +
+    '<button class="btn btn-success" id="ownerCreateBtn" style="width:100%;margin-top:10px">Daftar & Jana Link Pengguna</button>' +
+    '<div id="ownerCreateResult"></div><h3 style="margin-top:22px">🏪 Semua Kedai / Cawangan</h3><div id="ownerShopList"></div></div></div>';
+  document.body.appendChild(wrap);
+  document.getElementById('ownerLoginBtn').addEventListener('click', async () => {
+    ownerPass47 = document.getElementById('ownerPassInput').value.trim();
+    const res = await apiGet({ action: 'getAllShops', masterPass: ownerPass47 });
+    if (!res.ok) { showToast('Kata laluan pemilik tidak sah.'); return; }
+    document.getElementById('ownerLogin').style.display = 'none';
+    document.getElementById('ownerMain').style.display = 'block';
+    ownerLoadShops();
+  });
+  document.getElementById('ownerCreateBtn').addEventListener('click', async () => {
+    const name = document.getElementById('newOwnerShopName').value.trim().toUpperCase();
+    let code = document.getElementById('newOwnerShopCode').value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '-');
+    if (!code && name) code = name.replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '');
+    if (!name || !code) { showToast('Isi nama kedai dahulu.'); return; }
+    const r = await apiPost({ action: 'registerShop', masterPass: ownerPass47, newShopId: code, shopName: name,
+      shopType: document.getElementById('newOwnerShopType').value,
+      expiryDate: document.getElementById('newOwnerShopExpiry').value });
+    const box = document.getElementById('ownerCreateResult');
+    if (r.ok) {
+      box.innerHTML = '<div class="owner-link">✅ ' + escHtml(name) + ' didaftarkan.<br>Link pengguna: ' + escHtml(shopUserLink(code)) + '</div>';
+      ownerLoadShops();
+    } else {
+      box.innerHTML = '<div class="owner-link">⚠️ ' + escHtml(r.error || 'Gagal daftar.') + '</div>';
+    }
+  });
+}
+initOwnerLink();
+applyUserLinkLock();
+setInterval(applyUserLinkLock, 5000);

@@ -1430,3 +1430,16 @@ html[data-layout="c"] .topbar{order:1}
 html[data-layout="c"] .nav-tabs{order:2;margin:2px 12px 12px}
 html[data-layout="c"] .view-section{order:3}
 html[data-layout="b"] .topbar{padding-left:18px}
+
+/* v4.7 panel pemilik + kunci lesen */
+.owner-panel{position:fixed;inset:0;z-index:1200;overflow-y:auto;background:linear-gradient(150deg,#e0f2fe,#f0f9ff 55%,#fff);padding:18px}
+.owner-card{max-width:640px;margin:0 auto;background:var(--surface-solid);border:1px solid var(--border);border-radius:26px;padding:22px;box-shadow:0 24px 50px -22px rgba(2,60,100,.45)}
+.owner-card h2{font-family:'Plus Jakarta Sans',Arial,sans-serif;margin-bottom:6px}
+.owner-shop{border:1px solid var(--border);border-radius:20px;padding:16px;margin-top:12px;background:var(--surface-soft)}
+.owner-shop-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px}
+.owner-badge{font-size:10px;font-weight:900;letter-spacing:.06em;padding:5px 10px;border-radius:999px}
+.owner-badge.ok{background:#dcfce7;color:#15803d}.owner-badge.bad{background:#fee2e2;color:#b91c1c}
+.owner-row{display:flex;gap:8px;margin-top:8px}.owner-row>*{flex:1;min-width:0}
+.owner-link{background:#e0f2fe;color:#075985;border-radius:14px;padding:11px 13px;font-size:12px;font-weight:700;word-break:break-all;margin:10px 0}
+.expiry-lock{position:fixed;inset:0;z-index:1300;background:rgba(12,45,72,.72);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:20px}
+.expiry-lock-card{background:#fff;border-radius:26px;padding:30px;text-align:center;max-width:400px;box-shadow:0 24px 50px -18px rgba(0,0,0,.5)}
