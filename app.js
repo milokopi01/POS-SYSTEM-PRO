@@ -4336,3 +4336,9 @@ function printAuditPdf() {
   `;
   document.head.appendChild(st);
 })();
+// v7.3.1 — jalur carian/kategori/troli turut gelap neon
+(function(){const st=document.createElement('style');st.textContent=`
+.cat-bar,.search-box,.cart-context-bar,.panel-header,.tables-header,.cart-list,.cart-actions{background:rgba(15,23,42,.9)!important;border:1px solid rgba(56,189,248,.35)!important;color:#e2e8f0!important;border-radius:16px!important}
+.cat-bar button,.cat-bar .chip{background:rgba(2,6,23,.85)!important;color:#bae6fd!important;border:1px solid rgba(56,189,248,.4)!important}
+.cat-bar button.active{background:linear-gradient(135deg,#0284c7,#7c3aed)!important;color:#fff!important}
+`;document.head.appendChild(st);})();
