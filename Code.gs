@@ -491,7 +491,11 @@ function handleGetShopData(shopId) {
     kdsOrders: kdsOrders,
     sales: sales,
     invoices: invoices,
-    customers: customers
+    customers: customers,
+    auditLog: sheetToObjects(getSheetSafe('AuditLog'))
+      .filter(x => String(x.shopId || '').trim().toUpperCase() === shopId)
+      .slice(-200).reverse()
+      .map(x => ({ id: x.id, ts: x.ts, cashier: x.cashier, action: x.action, detail: x.detail, amount: Number(x.amount) || 0 }))
   };
 }
 
