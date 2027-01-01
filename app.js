@@ -4310,3 +4310,29 @@ function printAuditPdf() {
   document.head.appendChild(st);
   setInterval(()=>{ document.body.classList.toggle('master-unlocked', typeof isMasterUnlocked!=='undefined' && !!isMasterUnlocked); },500);
 })();
+
+// v7.3 — DESIGN B GELAP NEON KESELURUHAN APP (pilihan Naim)
+(function(){
+  const st=document.createElement('style'); st.id='designBNeon';
+  st.textContent = `
+  body{background:radial-gradient(900px 500px at 15% -5%,#1e3a8a 0,transparent 60%),radial-gradient(800px 500px at 95% 10%,#4c1d95 0,transparent 55%),#020617!important;color:#e2e8f0!important}
+  .panel,.card-box,.modal-card,.admin-grid>div,.layout-grid>div{background:rgba(15,23,42,.88)!important;border:1px solid rgba(56,189,248,.35)!important;border-radius:20px!important;box-shadow:0 0 26px -10px rgba(56,189,248,.55)!important;color:#e2e8f0!important}
+  h1,h2,h3,h4,b,strong,label{color:#f1f5f9!important}
+  p,small,.legend{color:#94a3b8!important}
+  .form-control,input,select,textarea{background:rgba(2,6,23,.85)!important;border:1px solid rgba(56,189,248,.4)!important;color:#f1f5f9!important;border-radius:13px!important}
+  input::placeholder,textarea::placeholder{color:#64748b!important}
+  .btn-primary{background:linear-gradient(135deg,#0284c7,#7c3aed)!important;border:0!important;color:#fff!important;border-radius:14px!important;box-shadow:0 10px 24px -12px rgba(124,58,237,.8)!important}
+  .btn-success{background:linear-gradient(135deg,#059669,#0ea5e9)!important;border:0!important;color:#fff!important;border-radius:14px!important}
+  .btn-outline{background:rgba(15,23,42,.8)!important;border:1px solid rgba(56,189,248,.45)!important;color:#7dd3fc!important;border-radius:14px!important}
+  .nav-tabs{background:rgba(2,6,23,.94)!important;border:1px solid rgba(56,189,248,.4)!important;backdrop-filter:blur(10px)}
+  .nav-btn{color:#cbd5e1!important}.nav-btn.active{background:linear-gradient(135deg,#0284c7,#7c3aed)!important;color:#fff!important}
+  .product-grid>*,.kds-grid>*,.purchase-grid>*,.invoice-list>*{background:rgba(15,23,42,.88)!important;border:1px solid rgba(56,189,248,.3)!important;border-radius:18px!important;color:#e2e8f0!important}
+  table{color:#e2e8f0!important}th{background:rgba(2,132,199,.25)!important;color:#bae6fd!important}td{border-color:rgba(56,189,248,.2)!important}
+  .cart-summary,.inv-total-box,.lo-box{background:rgba(2,6,23,.9)!important;border:1px solid rgba(56,189,248,.35)!important;color:#e2e8f0!important}
+  .pay-method-btn{background:rgba(15,23,42,.9)!important;border:1px solid rgba(56,189,248,.4)!important;color:#e2e8f0!important}
+  .pay-method-btn.active{background:linear-gradient(135deg,#0284c7,#7c3aed)!important;color:#fff!important}
+  header,.topbar,.brand{background:rgba(2,6,23,.85)!important;color:#f1f5f9!important}
+  @media print{body{background:#fff!important;color:#000!important}.panel,.card-box{box-shadow:none!important}}
+  `;
+  document.head.appendChild(st);
+})();
