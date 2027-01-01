@@ -534,7 +534,7 @@ function switchView(viewId) {
   if (viewId === 'purchaseView') renderPurchaseView();
   if (viewId === 'invoiceView') renderInvoiceView();
   if (viewId === 'reportView') { renderReports(); if (typeof renderFullReport === 'function') renderFullReport(); }
-  if (viewId === 'ownerView') renderOwnerPanel();
+  if (viewId === 'ownerView') { renderOwnerPanel(); if (typeof loadBranchDashboard === 'function') loadBranchDashboard(); }
   if (viewId === 'masterView') {
     initMasterFormDefaults();
     loadSaasShopsList();
@@ -3824,5 +3824,42 @@ function renderPromoCard() {
       applyPromoCode(document.getElementById('promoUseCode').value));
     document.getElementById('loyaltyRedeemBtn').addEventListener('click', () =>
       redeemLoyalty(document.getElementById('loyaltyPhone').value));
+  }
+})();
+
+// =========================================================================
+// v6.1 — PAPAN PEMUKA PELBAGAI CAWANGAN (panel pemilik)
+// Jualan hari ini + bulan ini setiap kedai/cawangan dalam satu paparan.
+// =========================================================================
+async function loadBranchDashboard() {
+  const host = document.getElementById('branchDashHost');
+  if (!host) return;
+  host.innerHTML = '<p style="color:var(--muted)">Memuatkan jualan semua cawangan…</p>';
+  const res = await apiGet({ action: 'getBranchSummary', masterPass: ownerPass47 });
+  if (!res || !res.ok) { host.innerHTML = '<p style="color:#b91c1c">Gagal muat. Cuba semula.</p>'; return; }
+  const rows = (res.branches || []).slice().sort((a, b) => b.monthTotal - a.monthTotal);
+  const totToday = rows.reduce((s, r) => s + r.todayTotal, 0);
+  const totMonth = rows.reduce((s, r) => s + r.monthTotal, 0);
+  host.innerHTML =
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0">' +
+    [['🏢 Cawangan', rows.length], ['💰 Jualan Hari Ini', 'RM ' + totToday.toFixed(2)], ['📅 Jualan Bulan Ini', 'RM ' + totMonth.toFixed(2)]]
+      .map(x => '<div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:16px;padding:14px;text-align:center"><small style="color:var(--muted)">' + x[0] + '</small><div style="font-size:20px;font-weight:900;color:#075985">' + x[1] + '</div></div>').join('') + '</div>' +
+    '<table style="width:100%;font-size:13px;border-collapse:collapse"><tr><th style="text-align:left;padding:8px">Cawangan</th><th style="text-align:right;padding:8px">Hari Ini</th><th style="text-align:right;padding:8px">Bulan Ini</th><th style="text-align:right;padding:8px">Resit Bulan</th></tr>' +
+    rows.map(r => '<tr><td style="padding:8px;border-bottom:1px solid #e0f2fe"><b>' + escHtml(r.shopName) + '</b><br><small style="color:var(--muted)">' + escHtml(r.shopId) + ' · ' + escHtml(r.status || '') + '</small></td>' +
+      '<td style="padding:8px;border-bottom:1px solid #e0f2fe;text-align:right">RM ' + r.todayTotal.toFixed(2) + '</td>' +
+      '<td style="padding:8px;border-bottom:1px solid #e0f2fe;text-align:right;font-weight:900">RM ' + r.monthTotal.toFixed(2) + '</td>' +
+      '<td style="padding:8px;border-bottom:1px solid #e0f2fe;text-align:right">' + r.monthCount + '</td></tr>').join('') +
+    '</table>';
+}
+(function () {
+  if (!IS_OWNER_LINK) return;
+  const view = document.getElementById('ownerView');
+  if (view && !document.getElementById('branchDashHost')) {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = '<h3>🏢 Papan Pemuka Cawangan</h3><div id="branchDashHost"></div>' +
+      '<button class="btn btn-outline" id="branchRefreshBtn" style="margin-top:10px">🔄 Muat Semula</button>';
+    view.appendChild(card);
+    document.getElementById('branchRefreshBtn').addEventListener('click', loadBranchDashboard);
   }
 })();

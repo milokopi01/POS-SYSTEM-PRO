@@ -232,6 +232,12 @@ function doGet(e) {
       setShopContext(shopId); return jsonResponse(handleGetShopData(shopId));
     }
 
+    if (action === 'getBranchSummary') {
+      const mp = (e.parameter.masterPass || '').trim();
+      if (mp !== MASTER_PASS) return jsonResponse({ ok: false, error: 'Akses pemilik tidak sah.' });
+      return jsonResponse(handleBranchSummary());
+    }
+
     if (action === 'getAllShops') {
       const masterPass = (e.parameter.masterPass || '').trim();
       if (masterPass !== MASTER_PASS) {
@@ -1033,4 +1039,29 @@ function handleRotateToken(body) {
   const token = Utilities.getUuid().replace(/-/g, '').slice(0, 24);
   sh.getRange(target._row, 34).setValue(token);
   return { ok: true, token: token };
+}
+
+function handleBranchSummary() {
+  const shops = sheetToObjects(getSheetSafe('Shops'));
+  const now = new Date();
+  const todayKey = Utilities.formatDate(now, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  const monthKey = todayKey.slice(0, 7);
+  const branches = shops.map(function (s) {
+    const shopId = String(s.shopId || '').trim().toUpperCase();
+    let todayTotal = 0, monthTotal = 0, monthCount = 0;
+    try {
+      setShopContext(shopId);
+      const sales = sheetToObjects(getSheetSafe('Sales'));
+      sales.forEach(function (r) {
+        const d = String(r.date || '').slice(0, 10);
+        const total = Number(r.total) || 0;
+        if (d === todayKey) todayTotal += total;
+        if (d.slice(0, 7) === monthKey) { monthTotal += total; monthCount++; }
+      });
+    } catch (err) {}
+    return { shopId: shopId, shopName: s.shopName || shopId, status: s.status || '',
+      todayTotal: Math.round(todayTotal * 100) / 100,
+      monthTotal: Math.round(monthTotal * 100) / 100, monthCount: monthCount };
+  });
+  return { ok: true, branches: branches };
 }
