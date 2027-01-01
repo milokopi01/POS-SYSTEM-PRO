@@ -2717,3 +2717,42 @@ document.getElementById('ocrConfirmBtn').addEventListener('click', () => {
   pendingProof = null;
   completeSale(proof);
 });
+
+// =========================================================================
+// v4.6 — 3 SUSUNAN PREMIUM boleh pilih juruwang (fungsi tidak berubah)
+// =========================================================================
+const POS_LAYOUTS = [
+  { id: 'a', name: 'Dock Bawah', note: 'Mesra ibu jari' },
+  { id: 'b', name: 'Sidebar Kiri', note: 'Kemasan kaunter' },
+  { id: 'c', name: 'Dashboard Kad', note: 'Paling premium' }
+];
+let currentLayout = 'a';
+try { currentLayout = localStorage.getItem('POS_LAYOUT_V46') || 'a'; } catch (_) {}
+if (!POS_LAYOUTS.some(l => l.id === currentLayout)) currentLayout = 'a';
+function applyLayout(id, save) {
+  currentLayout = id;
+  document.documentElement.dataset.layout = id;
+  if (save) { try { localStorage.setItem('POS_LAYOUT_V46', id); } catch (_) {} }
+  renderLayoutPicker();
+}
+function renderLayoutPicker() {
+  const grid = document.getElementById('layoutGrid');
+  if (!grid) return;
+  grid.innerHTML = POS_LAYOUTS.map(l =>
+    '<button type="button" class="layout-card' + (l.id === currentLayout ? ' selected' : '') + '" data-layout-choice="' + l.id + '">' +
+    '<div class="layout-mini ' + l.id + '"><i></i><i></i><i></i></div>' +
+    '<b>Susunan ' + l.id.toUpperCase() + ' — ' + l.name + '</b><small>' + l.note + '</small></button>'
+  ).join('');
+  grid.querySelectorAll('[data-layout-choice]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      applyLayout(btn.dataset.layoutChoice, true);
+      const l = POS_LAYOUTS.find(x => x.id === currentLayout);
+      showToast('Susunan ' + l.id.toUpperCase() + ' — ' + l.name + ' dipilih.');
+    });
+  });
+}
+// Pindah nav keluar dari topbar supaya dock/sidebar fixed tidak terperangkap
+// dalam containing block topbar (backdrop-filter).
+const _navTabs = document.querySelector('.nav-tabs');
+if (_navTabs) document.body.appendChild(_navTabs);
+applyLayout(currentLayout, false);

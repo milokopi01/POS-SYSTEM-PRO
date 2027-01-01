@@ -1,5 +1,5 @@
-const CACHE_NAME = 'universal-pos-snap-ocr-v4-5';
-const ASSETS = ['./', './index.html', './style.css?v=4.5', './app.js?v=4.5', './manifest.json'];
+const CACHE_NAME = 'universal-pos-susunan-v4-6';
+const ASSETS = ['./', './index.html', './style.css?v=4.6', './app.js?v=4.6', './manifest.json'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(ASSETS)));
