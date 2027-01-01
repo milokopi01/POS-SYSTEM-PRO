@@ -1537,3 +1537,4 @@ html[data-menu="c"] .nav-tabs .nav-btn.active{background:#0284c7;color:#fff}
 .owner-card .btn-success{background:linear-gradient(92deg,#059669,#0891b2)!important;border:none!important;color:#fff!important}
 #branchDashHost{color:#e0f2fe}
 @media(max-width:640px){.owner-card{padding:22px 16px!important;border-radius:24px!important}.owner-row{flex-wrap:wrap}}
+#qrPosterModal{z-index:2000!important}

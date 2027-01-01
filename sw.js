@@ -1,5 +1,5 @@
-const CACHE_NAME = 'universal-pos-link-pendek-v6-5';
-const ASSETS = ['./', './index.html', './style.css?v=6.5', './app.js?v=6.5', './manifest.json'];
+const CACHE_NAME = 'universal-pos-poster-atas-v6-6';
+const ASSETS = ['./', './index.html', './style.css?v=6.6', './app.js?v=6.6', './manifest.json'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(ASSETS)));
