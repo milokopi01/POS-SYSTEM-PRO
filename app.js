@@ -48,6 +48,7 @@ const DEFAULT_STATE = {
     signatoryName: '',
     signatoryTitle: 'Pengurus / Pemilik Perniagaan',
     navHidden: [],
+    staff: [],
     ownerPassword: '888888',
     qrImage: '',
     isSetupDone: true
@@ -359,6 +360,7 @@ async function syncFromCloud(silent = false) {
       state.purchases = mergeBy(state.purchases, res.purchases, 'purchaseNo');
       state.invoices = mergeBy(state.invoices, res.invoices, 'invoiceId');
       state.customers = mergeBy(state.customers, res.customers, 'customerId');
+      if (Array.isArray(res.auditLog)) state.auditLog = mergeBy(state.auditLog, res.auditLog, 'id').slice(0, 300);
       // Meja/KDS: kekalkan keadaan tempatan jika ada operasi meja belum terupload
       if (!pendingActions.has('saveTableAndKds') && !pendingActions.has('clearTable') && !pendingActions.has('completeKds')) {
         state.tables = res.tables || {};
@@ -537,6 +539,7 @@ function switchView(viewId) {
     initMasterFormDefaults();
     loadSaasShopsList();
     if (typeof renderNavControl === 'function') { navHiddenDraft = null; renderNavControl(); }
+    if (typeof renderStaffCard === 'function') renderStaffCard();
   }
 }
 
@@ -1042,6 +1045,7 @@ async function completeSale(paymentProof) {
     profit: t.profit,
     cashReceived,
     change: Math.max(0, cashReceived - t.grandTotal),
+    cashier: (typeof cashierName === 'function' ? cashierName() : 'Juruwang'),
     items: structuredClone(cart),
     paymentProof: paymentProof ? {
       amount: paymentProof.amount, refNo: paymentProof.refNo, dateText: paymentProof.dateText,
@@ -1056,6 +1060,7 @@ async function completeSale(paymentProof) {
 
   printReceipt(receipt);
   queuePost({ action: 'saveSale', receipt, stockUpdates, proofDataUrl: paymentProof ? paymentProof.proofDataUrl : '' });
+  if (typeof auditLog === 'function') auditLog('JUALAN', receipt.receiptNo + ' · ' + receipt.paymentMethod + (receipt.discount ? ' · diskaun RM' + receipt.discount.toFixed(2) : ''), receipt.total);
 
   activeTable = null;
   cart = [];
@@ -1172,6 +1177,7 @@ window.voidSale = idx => {
     saveLocalState();
     renderReports();
     queuePost({ action: 'voidSale', receiptNo: rec.receiptNo });
+    if (typeof auditLog === 'function') auditLog('BATAL_JUALAN', rec.receiptNo, rec.total);
     showToast('Transaksi dibatalkan.');
   });
 };
@@ -3069,4 +3075,165 @@ function renderMenuPicker() {
   try { saved = localStorage.getItem('POS_MENU_V53') || 'b'; } catch (e) {}
   applyMenuStyle(saved, false);
   renderMenuPicker();
+})();
+
+// =========================================================================
+// v5.4 — AKAUN JURUWANG PIN + JEJAK AUDIT
+// Admin cipta juruwang (nama + PIN). Juruwang log masuk sebelum jualan.
+// Setiap tindakan penting direkod: siapa, apa, bila, jumlah.
+// =========================================================================
+function getStaff() {
+  return (state.settings && Array.isArray(state.settings.staff)) ? state.settings.staff : [];
+}
+function currentCashier() {
+  try { return JSON.parse(localStorage.getItem('POS_CASHIER_' + CURRENT_SHOP_ID) || 'null'); } catch (e) { return null; }
+}
+function setCurrentCashier(c) {
+  try {
+    if (c) localStorage.setItem('POS_CASHIER_' + CURRENT_SHOP_ID, JSON.stringify(c));
+    else localStorage.removeItem('POS_CASHIER_' + CURRENT_SHOP_ID);
+  } catch (e) {}
+  renderCashierChip();
+}
+function cashierName() {
+  const c = currentCashier();
+  return c ? c.name : 'Juruwang';
+}
+function auditLog(action, detail, amount) {
+  const entry = {
+    id: uniqueId('AUD'), ts: new Date().toISOString(),
+    cashier: cashierName(), action: action, detail: detail || '',
+    amount: Number(amount) || 0
+  };
+  if (!Array.isArray(state.auditLog)) state.auditLog = [];
+  state.auditLog.unshift(entry);
+  state.auditLog = state.auditLog.slice(0, 300);
+  saveLocalState();
+  queuePost({ action: 'saveAudit', entry: entry });
+  return entry;
+}
+function renderCashierChip() {
+  let chip = document.getElementById('cashierChip');
+  if (!chip) {
+    const syncBtn = document.getElementById('manualSyncBtn');
+    if (!syncBtn) return;
+    chip = document.createElement('button');
+    chip.id = 'cashierChip';
+    chip.className = 'btn btn-outline';
+    chip.style.cssText = 'padding:7px 11px;font-size:12px';
+    chip.title = 'Tukar juruwang';
+    chip.addEventListener('click', () => openCashierLogin(true));
+    syncBtn.parentNode.insertBefore(chip, syncBtn);
+  }
+  const c = currentCashier();
+  chip.textContent = '👤 ' + (c ? c.name : 'Log Masuk');
+  chip.style.display = getStaff().length ? '' : 'none';
+}
+function openCashierLogin(force) {
+  const staff = getStaff();
+  if (!staff.length) { if (force) showToast('Belum ada juruwang. Admin cipta di Master Admin.'); return; }
+  if (currentCashier() && !force) return;
+  let modal = document.getElementById('cashierModal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'cashierModal';
+    modal.className = 'modal-backdrop';
+    document.body.appendChild(modal);
+  }
+  modal.innerHTML = '<div class="modal-card" style="max-width:420px;text-align:center">' +
+    '<div style="font-size:44px">👤</div><h3 style="margin:6px 0">Log Masuk Juruwang</h3>' +
+    '<p style="color:var(--muted);font-size:13px">Pilih nama dan masukkan PIN anda.</p>' +
+    '<div id="cashierPick" style="display:grid;gap:9px;margin:16px 0">' +
+    staff.map(s => '<button type="button" class="btn btn-outline cashier-pick" data-id="' + escHtml(s.id) + '" style="padding:14px;font-size:15px">👤 ' + escHtml(s.name) + '</button>').join('') +
+    '</div><div id="cashierPinBox" style="display:none">' +
+    '<p id="cashierPinName" style="font-weight:800"></p>' +
+    '<input id="cashierPinInput" type="password" inputmode="numeric" maxlength="6" placeholder="PIN" ' +
+    'style="width:170px;text-align:center;font-size:24px;letter-spacing:8px;padding:12px;border-radius:14px;border:2px solid #bae6fd">' +
+    '<div style="margin-top:14px;display:flex;gap:9px;justify-content:center">' +
+    '<button class="btn btn-success" id="cashierLoginBtn" style="padding:12px 26px">Log Masuk</button>' +
+    '<button class="btn btn-outline" id="cashierBackBtn">Kembali</button></div></div></div>';
+  modal.classList.add('open');
+  let picked = null;
+  modal.querySelectorAll('.cashier-pick').forEach(b => b.addEventListener('click', () => {
+    picked = staff.find(s => s.id === b.dataset.id);
+    document.getElementById('cashierPick').style.display = 'none';
+    document.getElementById('cashierPinBox').style.display = '';
+    document.getElementById('cashierPinName').textContent = picked.name;
+    document.getElementById('cashierPinInput').focus();
+  }));
+  document.getElementById('cashierBackBtn').addEventListener('click', () => {
+    document.getElementById('cashierPinBox').style.display = 'none';
+    document.getElementById('cashierPick').style.display = 'grid';
+  });
+  const tryLogin = () => {
+    const pin = document.getElementById('cashierPinInput').value.trim();
+    if (picked && pin === String(picked.pin)) {
+      setCurrentCashier({ id: picked.id, name: picked.name });
+      modal.classList.remove('open');
+      auditLog('LOG_MASUK', picked.name + ' log masuk');
+      showToast('Selamat bertugas, ' + picked.name);
+    } else {
+      showToast('PIN salah. Cuba lagi.');
+      document.getElementById('cashierPinInput').value = '';
+    }
+  };
+  document.getElementById('cashierLoginBtn').addEventListener('click', tryLogin);
+  document.getElementById('cashierPinInput').addEventListener('keydown', e => { if (e.key === 'Enter') tryLogin(); });
+}
+// Kad urus juruwang + audit dalam Master Admin
+function renderStaffCard() {
+  const host = document.getElementById('staffCardHost');
+  if (!host) return;
+  const staff = getStaff();
+  const audit = Array.isArray(state.auditLog) ? state.auditLog.slice(0, 30) : [];
+  host.innerHTML =
+    '<div class="owner-row" style="margin-bottom:10px">' +
+    '<input id="staffNameInput" placeholder="Nama juruwang" style="flex:2">' +
+    '<input id="staffPinInput" placeholder="PIN 4-6 digit" inputmode="numeric" maxlength="6" style="flex:1">' +
+    '<button class="btn btn-success" id="staffAddBtn">+ Tambah</button></div>' +
+    (staff.length ? staff.map(s =>
+      '<div class="owner-row" style="align-items:center;margin:6px 0"><span style="flex:1">👤 <b>' + escHtml(s.name) + '</b></span>' +
+      '<button class="btn btn-outline" data-staff-del="' + escHtml(s.id) + '">Padam</button></div>').join('')
+      : '<p style="color:var(--muted);font-size:13px">Belum ada juruwang. Tambah nama + PIN, juruwang wajib log masuk sebelum jualan.</p>') +
+    '<h4 style="margin:18px 0 8px">🧾 Jejak Audit Terkini</h4>' +
+    (audit.length ? audit.map(a =>
+      '<div style="display:flex;gap:8px;font-size:12px;padding:7px 0;border-bottom:1px solid #e0f2fe">' +
+      '<span style="color:var(--muted);white-space:nowrap">' + escHtml(String(a.ts).slice(0, 16).replace('T', ' ')) + '</span>' +
+      '<b>' + escHtml(a.cashier) + '</b><span style="flex:1">' + escHtml(a.action) + ' — ' + escHtml(a.detail) + '</span>' +
+      (a.amount ? '<b>RM ' + Number(a.amount).toFixed(2) + '</b>' : '') + '</div>').join('')
+      : '<p style="color:var(--muted);font-size:13px">Belum ada rekod audit.</p>');
+  const addBtn = document.getElementById('staffAddBtn');
+  if (addBtn) addBtn.addEventListener('click', () => {
+    const name = document.getElementById('staffNameInput').value.trim();
+    const pin = document.getElementById('staffPinInput').value.trim();
+    if (!name || !/^\d{4,6}$/.test(pin)) { showToast('Isi nama dan PIN 4-6 digit.'); return; }
+    if (!Array.isArray(state.settings.staff)) state.settings.staff = [];
+    state.settings.staff.push({ id: uniqueId('STF'), name: name, pin: pin });
+    saveLocalState();
+    queuePost({ action: 'saveSettings', settings: { staff: state.settings.staff } }, 'settings-staff');
+    auditLog('TAMBAH_JURUWANG', name);
+    renderStaffCard(); renderCashierChip();
+    showToast('Juruwang ' + name + ' ditambah.');
+  });
+  host.querySelectorAll('[data-staff-del]').forEach(b => b.addEventListener('click', () => {
+    const s = getStaff().find(x => x.id === b.dataset.staffDel);
+    state.settings.staff = getStaff().filter(x => x.id !== b.dataset.staffDel);
+    saveLocalState();
+    queuePost({ action: 'saveSettings', settings: { staff: state.settings.staff } }, 'settings-staff');
+    auditLog('PADAM_JURUWANG', s ? s.name : '');
+    renderStaffCard(); renderCashierChip();
+  }));
+}
+(function () {
+  const masterView = document.getElementById('masterView');
+  if (masterView && !document.getElementById('staffCardHost')) {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = '<h3>👥 Akaun Juruwang & Jejak Audit</h3>' +
+      '<p style="color:var(--muted);font-size:13px">Setiap juruwang log masuk PIN sendiri. Semua jualan, batal dan perubahan direkod atas nama juruwang.</p>' +
+      '<div id="staffCardHost"></div>';
+    masterView.appendChild(card);
+  }
+  renderCashierChip();
+  setTimeout(() => { renderCashierChip(); openCashierLogin(false); }, 1500);
 })();

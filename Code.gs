@@ -24,7 +24,7 @@ const DB_SCHEMAS = {
     'status', 'expiryDate', 'ownerPassword', 'paperSize', 'taxRate',
     'serviceRate', 'tableCount', 'receiptFooter', 'qrImage', 'isSetupDone', 'createdAt',
     'regNo', 'shopEmail', 'bankName', 'bankAccount', 'bankHolder',
-    'invoicePrefix', 'paymentTermsDays', 'signatoryName', 'signatoryTitle', 'navHidden', 'folderId', 'spreadsheetId'
+    'invoicePrefix', 'paymentTermsDays', 'signatoryName', 'signatoryTitle', 'navHidden', 'folderId', 'spreadsheetId', 'staffJson'
   ],
   'Products': [
     'shopId', 'id', 'barcode', 'name', 'category', 'costPrice', 'price', 'stock', 'minStock', 'icon'
@@ -55,6 +55,9 @@ const DB_SCHEMAS = {
   'Customers': [
     'shopId', 'customerId', 'name', 'address', 'phone', 'email',
     'contactPerson', 'notes', 'createdAt', 'updatedAt'
+  ],
+  'AuditLog': [
+    'shopId', 'id', 'ts', 'cashier', 'action', 'detail', 'amount'
   ],
   'SyncLog': [
     'opId', 'shopId', 'action', 'ts'
@@ -479,6 +482,7 @@ function handleGetShopData(shopId) {
       signatoryName: shop.signatoryName || '',
       signatoryTitle: shop.signatoryTitle || 'Pengurus / Pemilik Perniagaan',
       navHidden: safeJsonParse(shop.navHidden, []),
+      staff: safeJsonParse(shop.staffJson, []),
       isSetupDone: shop.isSetupDone === true || String(shop.isSetupDone).toUpperCase() === 'TRUE'
     },
     products: products,
@@ -615,6 +619,7 @@ function handleSaveSettings(shopId, s) {
   if (s.signatoryName !== undefined) sh.getRange(row, 25).setValue(s.signatoryName);
   if (s.signatoryTitle !== undefined) sh.getRange(row, 26).setValue(s.signatoryTitle);
   if (s.navHidden !== undefined) sh.getRange(row, 27).setValue(JSON.stringify(Array.isArray(s.navHidden) ? s.navHidden : []));
+  if (s.staff !== undefined) sh.getRange(row, 30).setValue(JSON.stringify(Array.isArray(s.staff) ? s.staff : []));
 
   return { ok: true };
 }
@@ -894,6 +899,7 @@ function bumpShopVersion(shopId) {
 function applySyncOp(shopId, op) {
   switch (op.action) {
     case 'saveSettings': return handleSaveSettings(shopId, op.settings || {});
+    case 'saveAudit': return handleSaveAudit(shopId, op.entry || {});
     case 'saveProduct': return handleSaveProduct(shopId, op.product || {});
     case 'deleteProduct': return handleDeleteProduct(shopId, op.productId);
     case 'savePurchase': return handleSavePurchase(shopId, op.purchase, op.stockUpdates || []);
@@ -982,4 +988,12 @@ function handleSyncBatch(shopId, body) {
   }
   const version = bumpShopVersion(shopId);
   return { ok: true, acked: acked, failed: failed, version: version };
+}
+
+function handleSaveAudit(shopId, e) {
+  const sh = getSheetSafe('AuditLog');
+  const rows = sheetToObjects(sh);
+  if (rows.some(x => String(x.id) === String(e.id))) return { ok: true, duplicate: true };
+  sh.appendRow([shopId, e.id || '', e.ts || new Date().toISOString(), e.cashier || '', e.action || '', e.detail || '', Number(e.amount) || 0]);
+  return { ok: true };
 }
