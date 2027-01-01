@@ -1,5 +1,5 @@
-const CACHE_NAME = 'universal-pos-menu-kiri-v6-7';
-const ASSETS = ['./', './index.html', './style.css?v=6.7', './app.js?v=6.7', './manifest.json'];
+const CACHE_NAME = 'universal-pos-loading-v6-8';
+const ASSETS = ['./', './index.html', './style.css?v=6.8', './app.js?v=6.8', './manifest.json'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(ASSETS)));
