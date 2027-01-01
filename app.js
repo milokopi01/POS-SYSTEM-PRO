@@ -2783,6 +2783,13 @@ function expiryLocked() {
 }
 function applyUserLinkLock() {
   if (!IS_USER_LINK) return;
+  // Admin masuk (ketik logo POS 5 kali + kata laluan Master): semua fungsi dibuka.
+  if (typeof isMasterUnlocked !== 'undefined' && isMasterUnlocked) {
+    ['purchase', 'invoice', 'report', 'owner', 'master', 'theme'].forEach(k => {
+      document.querySelectorAll('[data-nav="' + k + '"]').forEach(el => { el.style.display = ''; });
+    });
+    return;
+  }
   // Fungsi asas kekal sahaja: Jualan, Pelayan, Dapur. Selebihnya tiada.
   ['purchase', 'invoice', 'report', 'owner', 'master', 'theme'].forEach(k => {
     document.querySelectorAll('[data-nav="' + k + '"]').forEach(el => { el.style.display = 'none'; });
