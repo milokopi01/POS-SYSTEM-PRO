@@ -4404,3 +4404,10 @@ function printAuditPdf() {
 // alih checkout keluar cart-actions ke bawah summary
 function movePay(){const s=document.querySelector('.cart-summary'),b=document.getElementById('checkoutBtn');if(s&&b&&b.parentElement!==s)s.appendChild(b);}
 movePay();setInterval(movePay,1500);})();
+// v7.5.1 — baiki limpahan troli
+(function(){const st=document.createElement('style');st.textContent=`
+.cart-summary{grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr)!important;overflow:hidden}
+.cart-summary *{min-width:0!important;max-width:100%!important;box-sizing:border-box}
+.cart-summary input{width:100%!important}
+.cart-summary .btn{white-space:normal!important;word-break:break-word}
+`;document.head.appendChild(st);})();

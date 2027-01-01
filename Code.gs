@@ -27,7 +27,7 @@ const DB_SCHEMAS = {
     'invoicePrefix', 'paymentTermsDays', 'signatoryName', 'signatoryTitle', 'navHidden', 'folderId', 'spreadsheetId', 'staffJson', 'duitnowPayload', 'tinNo', 'msicCode', 'shopToken', 'suppliersJson', 'promosJson', 'loyaltyJson', 'sstNo', 'auditJson'
   ],
   'Products': [
-    'shopId', 'id', 'barcode', 'name', 'category', 'costPrice', 'price', 'stock', 'minStock', 'icon'
+    'shopId', 'id', 'barcode', 'name', 'category', 'costPrice', 'price', 'stock', 'minStock', 'icon', 'image'
   ],
   'Purchases': [
     'shopId', 'purchaseNo', 'date', 'supplierName', 'refNo', 'paymentMethod', 'totalCost', 'notes', 'itemsJson'
@@ -367,7 +367,8 @@ function handleGetShopData(shopId) {
       price: Number(p.price) || 0,
       stock: Number(p.stock) || 0,
       minStock: Number(p.minStock) || 5,
-      icon: String(p.icon || '📦')
+      icon: String(p.icon || '📦'),
+      image: String(p.image || '')
     }));
 
   const purchases = sheetToObjects(getSheetSafe('Purchases'))
