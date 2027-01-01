@@ -541,6 +541,7 @@ function switchView(viewId) {
     if (typeof renderNavControl === 'function') { navHiddenDraft = null; renderNavControl(); }
     if (typeof renderStaffCard === 'function') renderStaffCard();
     if (typeof renderEinvoiceCard === 'function') renderEinvoiceCard();
+    if (typeof renderBackupCard === 'function') renderBackupCard();
     if (typeof renderDuitnowCard === 'function') renderDuitnowCard();
   }
 }
@@ -3927,4 +3928,47 @@ function updateCustomerDisplay() {
     document.getElementById('custDisplayBtn').addEventListener('click', openCustomerDisplay);
   }
   setInterval(updateCustomerDisplay, 1200);
+})();
+
+// =========================================================================
+// v6.3 — SANDARAN AUTOMATIK + PEMULIHAN
+// Sandaran harian automatik database kedai ke folder Sandaran dalam folder
+// kedai sendiri. Admin boleh buat sandaran sekarang dan lihat senarai.
+// =========================================================================
+async function runBackupNow() {
+  showToast('Membuat sandaran…');
+  const res = await apiPost({ action: 'createBackup' });
+  if (res && res.ok) {
+    showToast('Sandaran siap: ' + res.name);
+    if (typeof auditLog === 'function') auditLog('SANDARAN', res.name, 0);
+    renderBackupCard();
+  } else showToast('Sandaran gagal. Cuba semula.');
+}
+async function renderBackupCard() {
+  const host = document.getElementById('backupCardHost');
+  if (!host) return;
+  host.innerHTML = '<p style="color:var(--muted)">Memuatkan senarai sandaran…</p>';
+  const res = await apiGet({ action: 'listBackups', shopId: CURRENT_SHOP_ID, token: (typeof shopToken === 'function' ? shopToken() : '') });
+  const list = (res && res.ok && res.backups) || [];
+  host.innerHTML =
+    '<div class="owner-row"><button class="btn btn-success" id="backupNowBtn">💾 Sandaran Sekarang</button>' +
+    '<button class="btn btn-outline" id="backupAutoBtn">⏰ Aktifkan Sandaran Harian Automatik</button></div>' +
+    '<p style="font-size:12px;color:var(--muted)">Sandaran disimpan dalam folder kedai sendiri. Pemulihan: buka fail sandaran, semak data, kemudian hubungi pemilik app untuk pulihkan ke database aktif.</p>' +
+    (list.length ? list.map(b => '<div class="owner-row" style="align-items:center;margin:5px 0"><span style="flex:1">🗄️ ' + escHtml(b.name) + '<br><small style="color:var(--muted)">' + escHtml(b.date) + '</small></span>' +
+      '<a class="btn btn-outline" href="' + escHtml(b.url) + '" target="_blank" rel="noopener">Buka</a></div>').join('')
+      : '<p style="color:var(--muted);font-size:13px">Belum ada sandaran.</p>');
+  document.getElementById('backupNowBtn').addEventListener('click', runBackupNow);
+  document.getElementById('backupAutoBtn').addEventListener('click', async () => {
+    const r = await apiPost({ action: 'enableDailyBackup' });
+    showToast(r && r.ok ? 'Sandaran harian automatik diaktifkan (2 pagi).' : 'Gagal aktifkan.');
+  });
+}
+(function () {
+  const masterView = document.getElementById('masterView');
+  if (masterView && !document.getElementById('backupCardHost')) {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = '<h3>🗄️ Sandaran & Pemulihan</h3><div id="backupCardHost"></div>';
+    masterView.appendChild(card);
+  }
 })();

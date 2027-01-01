@@ -232,6 +232,11 @@ function doGet(e) {
       setShopContext(shopId); return jsonResponse(handleGetShopData(shopId));
     }
 
+    if (action === 'listBackups') {
+      setShopContext(shopId);
+      return jsonResponse(handleListBackups(shopId));
+    }
+
     if (action === 'getBranchSummary') {
       const mp = (e.parameter.masterPass || '').trim();
       if (mp !== MASTER_PASS) return jsonResponse({ ok: false, error: 'Akses pemilik tidak sah.' });
@@ -276,6 +281,10 @@ function doPost(e) {
     switch (action) {
       case 'registerShop':
         return handleRegisterShop(body);
+      case 'createBackup':
+        return handleCreateBackup(shopId);
+      case 'enableDailyBackup':
+        return handleEnableDailyBackup();
       case 'rotateToken':
         return handleRotateToken(body);
       case 'updateShopStatus':
@@ -1064,4 +1073,54 @@ function handleBranchSummary() {
       monthTotal: Math.round(monthTotal * 100) / 100, monthCount: monthCount };
   });
   return { ok: true, branches: branches };
+}
+
+function backupFolder(shopId) {
+  const shop = findShopRow(shopId);
+  if (!shop || !shop.folderId) return null;
+  const parent = DriveApp.getFolderById(String(shop.folderId));
+  const it = parent.getFoldersByName('Sandaran');
+  return it.hasNext() ? it.next() : parent.createFolder('Sandaran');
+}
+function handleCreateBackup(shopId) {
+  const shop = findShopRow(shopId);
+  if (!shop || !shop.spreadsheetId) return { ok: false, error: 'Database kedai belum wujud.' };
+  const folder = backupFolder(shopId);
+  const stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd-HHmm');
+  const name = 'Sandaran-' + shopId + '-' + stamp;
+  const copy = DriveApp.getFileById(String(shop.spreadsheetId)).makeCopy(name, folder);
+  // kekalkan 30 sandaran terkini sahaja
+  const files = [];
+  const it = folder.getFiles();
+  while (it.hasNext()) files.push(it.next());
+  files.sort(function (x, y) { return y.getDateCreated() - x.getDateCreated(); });
+  files.slice(30).forEach(function (f) { f.setTrashed(true); });
+  return { ok: true, name: name, url: copy.getUrl() };
+}
+function handleListBackups(shopId) {
+  const folder = backupFolder(shopId);
+  if (!folder) return { ok: true, backups: [] };
+  const files = [];
+  const it = folder.getFiles();
+  while (it.hasNext()) files.push(it.next());
+  files.sort(function (x, y) { return y.getDateCreated() - x.getDateCreated(); });
+  return { ok: true, backups: files.slice(0, 30).map(function (f) {
+    return { name: f.getName(), url: f.getUrl(),
+      date: Utilities.formatDate(f.getDateCreated(), Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm') };
+  }) };
+}
+function dailyBackupAllShops() {
+  sheetToObjects(getSheetSafe('Shops')).forEach(function (s) {
+    const id = String(s.shopId || '').trim().toUpperCase();
+    if (id && s.spreadsheetId) { try { handleCreateBackup(id); } catch (err) {} }
+  });
+}
+function handleEnableDailyBackup() {
+  const exists = ScriptApp.getProjectTriggers().some(function (t) {
+    return t.getHandlerFunction() === 'dailyBackupAllShops';
+  });
+  if (!exists) {
+    ScriptApp.newTrigger('dailyBackupAllShops').timeBased().everyDays(1).atHour(2).create();
+  }
+  return { ok: true };
 }
