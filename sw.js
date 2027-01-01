@@ -1,5 +1,5 @@
-const CACHE_NAME = 'universal-pos-pelbagai-v6-9';
-const ASSETS = ['./', './index.html', './style.css?v=6.9', './app.js?v=6.9', './manifest.json'];
+const CACHE_NAME = 'universal-pos-admin-kedai-v7-0';
+const ASSETS = ['./', './index.html', './style.css?v=7.0', './app.js?v=7.0', './manifest.json'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(ASSETS)));

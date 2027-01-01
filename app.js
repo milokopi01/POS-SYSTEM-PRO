@@ -1364,6 +1364,7 @@ document.getElementById('importBackupInput').addEventListener('change', (e) => {
 // PANEL MASTER ADMIN SAAS (JANA URL + PASSWORD AUTO / MANUAL)
 // =========================================================================
 function initMasterFormDefaults() {
+  if (!document.getElementById('newShopExpiry')) return;
   const nextYear = new Date();
   nextYear.setFullYear(nextYear.getFullYear() + 1);
   if (!document.getElementById('newShopExpiry').value) {
@@ -1374,7 +1375,7 @@ function initMasterFormDefaults() {
   }
 }
 
-document.getElementById('passModeAutoBtn').addEventListener('click', () => {
+(document.getElementById('passModeAutoBtn')||{addEventListener:function(){}}).addEventListener('click', () => {
   passGenMode = 'auto';
   document.getElementById('passModeAutoBtn').classList.add('active');
   document.getElementById('passModeManualBtn').classList.remove('active');
@@ -1384,7 +1385,7 @@ document.getElementById('passModeAutoBtn').addEventListener('click', () => {
   document.getElementById('regenPassBtn').style.display = 'inline-flex';
 });
 
-document.getElementById('passModeManualBtn').addEventListener('click', () => {
+(document.getElementById('passModeManualBtn')||{addEventListener:function(){}}).addEventListener('click', () => {
   passGenMode = 'manual';
   document.getElementById('passModeManualBtn').classList.add('active');
   document.getElementById('passModeAutoBtn').classList.remove('active');
@@ -1396,7 +1397,7 @@ document.getElementById('passModeManualBtn').addEventListener('click', () => {
   document.getElementById('regenPassBtn').style.display = 'none';
 });
 
-document.getElementById('regenPassBtn').addEventListener('click', () => {
+(document.getElementById('regenPassBtn')||{addEventListener:function(){}}).addEventListener('click', () => {
   document.getElementById('newShopOwnerPass').value = generateRandomPass(6);
 });
 
@@ -1409,7 +1410,7 @@ function buildShopLinks(shopCode) {
   };
 }
 
-document.getElementById('generateShopLinkBtn').addEventListener('click', async () => {
+(document.getElementById('generateShopLinkBtn')||{addEventListener:function(){}}).addEventListener('click', async () => {
   const rawCode = document.getElementById('newShopCode').value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
   const shopCode = rawCode || ('KEDAI' + Date.now().toString().slice(-4));
   const shopType = document.getElementById('newShopType').value;
@@ -1461,16 +1462,16 @@ document.getElementById('generateShopLinkBtn').addEventListener('click', async (
   loadSaasShopsList();
 });
 
-document.getElementById('copyMainLinkBtn').addEventListener('click', () => {
+(document.getElementById('copyMainLinkBtn')||{addEventListener:function(){}}).addEventListener('click', () => {
   navigator.clipboard.writeText(lastGeneratedLinksText).then(() => showToast('📋 Mesej, URL & Password disalin!'));
 });
-document.getElementById('whatsappLinkBtn').addEventListener('click', () => {
+(document.getElementById('whatsappLinkBtn')||{addEventListener:function(){}}).addEventListener('click', () => {
   const num = lastGeneratedPhone ? (lastGeneratedPhone.startsWith('6') ? lastGeneratedPhone : '6' + lastGeneratedPhone) : '';
   window.open(`https://wa.me/${num}?text=${encodeURIComponent(lastGeneratedLinksText)}`, '_blank');
 });
 
 async function loadSaasShopsList() {
-  const tbody = document.getElementById('saasShopsTable');
+  const tbody = document.getElementById('saasShopsTable'); if(!tbody) return;
   if (!IS_CLOUD_ENABLED) {
     tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:#b45309;font-weight:700;">Masukkan WEB_APP_URL pada Baris ke-5 index.html untuk paparkan kedai daripada Google Sheets.</td></tr>`;
     return;
@@ -1509,7 +1510,7 @@ window.toggleShopStatus = async function(targetShopId, newStatus) {
     loadSaasShopsList();
   } catch (_) { showToast('Gagal kemas kini status.'); }
 };
-document.getElementById('refreshShopsBtn').addEventListener('click', loadSaasShopsList);
+(document.getElementById('refreshShopsBtn')||{addEventListener:function(){}}).addEventListener('click', loadSaasShopsList);
 
 // --- Init ---
 function updateClock() {
@@ -1558,7 +1559,7 @@ document.getElementById('lockoutMasterBtn').addEventListener('click', () => {
   requireAuth('master', () => {
     switchView('masterView');
     if (CURRENT_SHOP_ID && CURRENT_SHOP_ID !== 'DEMO01') {
-      document.getElementById('newShopCode').value = CURRENT_SHOP_ID;
+      var _nsc=document.getElementById('newShopCode'); if(_nsc)_nsc.value=CURRENT_SHOP_ID;
     }
   });
 });
