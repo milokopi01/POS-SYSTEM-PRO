@@ -2,14 +2,15 @@
 <html lang="ms">
 <head>
 <meta charset="utf-8">
-<title>POS-SYSTEM-PRO</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Universal POS 3D Pro</title>
+<style>body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(800px 480px at 20% 0%,rgba(56,189,248,.5),transparent 60%),radial-gradient(700px 480px at 90% 100%,rgba(168,85,247,.45),transparent 60%),linear-gradient(160deg,#020617,#082f49 55%,#0c1a3a);color:#fff;font-family:Arial,sans-serif}.bl-logo{width:84px;height:84px;border-radius:24px;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:900;background:linear-gradient(135deg,#38bdf8,#7c3aed);box-shadow:0 24px 48px -14px rgba(56,189,248,.8);animation:p 1.1s ease-in-out infinite alternate}@keyframes p{from{transform:scale(1)}to{transform:scale(1.08)}}.bl-title{font-size:26px;font-weight:900}.bl-sub{color:#bae6fd;font-size:14px}.bl-bar{width:min(300px,70vw);height:8px;border-radius:99px;background:rgba(255,255,255,.18);overflow:hidden}.bl-bar i{display:block;height:100%;width:40%;border-radius:99px;background:linear-gradient(90deg,#38bdf8,#a855f7);animation:s 1s ease-in-out infinite alternate}@keyframes s{from{transform:translateX(-60%)}to{transform:translateX(210%)}}</style>
 <script>
-// Muat app terus di alamat pendek ini — URL tidak bertukar jadi ?kedai=
 fetch('/POS-SYSTEM-PRO/index.html').then(function(r){return r.text();}).then(function(html){
   html = html.replace('<head>', '<head><base href="/POS-SYSTEM-PRO/">');
   document.open(); document.write(html); document.close();
 });
 </script>
 </head>
-<body></body>
+<body><div class="bl-logo">POS</div><div class="bl-title">Universal POS 3D Pro</div><div class="bl-bar"><i></i></div><div class="bl-sub">Memuatkan kedai anda…</div></body>
 </html>
