@@ -1,5 +1,5 @@
-const CACHE_NAME = 'universal-pos-laporan-v5-6';
-const ASSETS = ['./', './index.html', './style.css?v=5.6', './app.js?v=5.6', './manifest.json'];
+const CACHE_NAME = 'universal-pos-einvois-v5-7';
+const ASSETS = ['./', './index.html', './style.css?v=5.7', './app.js?v=5.7', './manifest.json'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(ASSETS)));

@@ -540,6 +540,8 @@ function switchView(viewId) {
     loadSaasShopsList();
     if (typeof renderNavControl === 'function') { navHiddenDraft = null; renderNavControl(); }
     if (typeof renderStaffCard === 'function') renderStaffCard();
+    if (typeof renderEinvoiceCard === 'function') renderEinvoiceCard();
+    if (typeof renderDuitnowCard === 'function') renderDuitnowCard();
   }
 }
 
@@ -3463,4 +3465,136 @@ function printReportPdf() {
   document.getElementById('repCsvBtn').addEventListener('click', exportReportCsv);
   document.getElementById('repPdfBtn').addEventListener('click', printReportPdf);
   renderFullReport();
+})();
+
+// =========================================================================
+// v5.7 — E-INVOIS LHDN MyInvois (penyediaan fail)
+// Jana fail JSON format MyInvois dari invois sedia ada untuk dihantar ke
+// portal MyInvois LHDN. Penghantaran automatik API perlukan akaun MyInvois
+// dan kelulusan LHDN pemilik perniagaan — app sediakan fail yang betul.
+// =========================================================================
+function buildMyInvoisJson(inv) {
+  const s = state.settings || {};
+  const items = (inv.items || []).map((it, i) => ({
+    ID: [{ _: String(i + 1) }],
+    InvoicedQuantity: [{ _: Number(it.qty) || 0, unitCode: 'C62' }],
+    LineExtensionAmount: [{ _: Number(((Number(it.qty) || 0) * (Number(it.price) || 0)).toFixed(2)), currencyID: 'MYR' }],
+    Item: [{
+      CommodityClassification: [{ ItemClassificationCode: [{ _: '022', listID: 'CLASS' }] }],
+      Description: [{ _: it.name || 'Item' }]
+    }],
+    Price: [{ PriceAmount: [{ _: Number(it.price) || 0, currencyID: 'MYR' }] }],
+    ItemPriceExtension: [{ Amount: [{ _: Number(((Number(it.qty) || 0) * (Number(it.price) || 0)).toFixed(2)), currencyID: 'MYR' }] }]
+  }));
+  const total = Number(inv.total) || 0;
+  const tax = Number(inv.taxAmount) || 0;
+  return {
+    _D: 'urn:oasis:names:specification:ubl:schema:xsd:Invoice-2',
+    _A: 'urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2',
+    _B: 'urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2',
+    Invoice: [{
+      ID: [{ _: inv.docNo || inv.invoiceId }],
+      IssueDate: [{ _: String(inv.docDate || new Date().toISOString().slice(0, 10)).slice(0, 10) }],
+      IssueTime: [{ _: new Date().toISOString().slice(11, 19) + 'Z' }],
+      InvoiceTypeCode: [{ _: '01', listVersionID: '1.0' }],
+      DocumentCurrencyCode: [{ _: 'MYR' }],
+      AccountingSupplierParty: [{
+        Party: [{
+          IndustryClassificationCode: [{ _: s.msicCode || '56101', name: s.msicName || 'Restoran dan perkhidmatan makanan' }],
+          PartyIdentification: [
+            { ID: [{ _: s.tinNo || '', schemeID: 'TIN' }] },
+            { ID: [{ _: s.regNo || '', schemeID: 'BRN' }] }
+          ],
+          PostalAddress: [{
+            CityName: [{ _: s.cityName || '' }],
+            PostalZone: [{ _: s.postalZone || '' }],
+            CountrySubentityCode: [{ _: s.stateCode || '02' }],
+            AddressLine: [{ Line: [{ _: s.shopAddress || '' }] }],
+            Country: [{ IdentificationCode: [{ _: 'MYS', listID: 'ISO3166-1', listAgencyID: '6' }] }]
+          }],
+          PartyLegalEntity: [{ RegistrationName: [{ _: s.shopName || '' }] }],
+          Contact: [{ Telephone: [{ _: s.shopPhone || '' }], ElectronicMail: [{ _: s.shopEmail || '' }] }]
+        }]
+      }],
+      AccountingCustomerParty: [{
+        Party: [{
+          PartyIdentification: [
+            { ID: [{ _: inv.customerTin || 'EI00000000010', schemeID: 'TIN' }] },
+            { ID: [{ _: inv.customerRegNo || 'NA', schemeID: 'BRN' }] }
+          ],
+          PostalAddress: [{
+            CityName: [{ _: inv.customerCity || '' }],
+            PostalZone: [{ _: inv.customerPostal || '' }],
+            CountrySubentityCode: [{ _: inv.customerState || '02' }],
+            AddressLine: [{ Line: [{ _: inv.customerAddress || '' }] }],
+            Country: [{ IdentificationCode: [{ _: 'MYS', listID: 'ISO3166-1', listAgencyID: '6' }] }]
+          }],
+          PartyLegalEntity: [{ RegistrationName: [{ _: inv.customerName || 'Pelanggan' }] }],
+          Contact: [{ Telephone: [{ _: inv.customerPhone || '' }], ElectronicMail: [{ _: inv.customerEmail || '' }] }]
+        }]
+      }],
+      TaxTotal: [{
+        TaxAmount: [{ _: tax, currencyID: 'MYR' }],
+        TaxSubtotal: [{
+          TaxableAmount: [{ _: Number((total - tax).toFixed(2)), currencyID: 'MYR' }],
+          TaxAmount: [{ _: tax, currencyID: 'MYR' }],
+          TaxCategory: [{ ID: [{ _: tax > 0 ? '01' : '06' }], TaxScheme: [{ ID: [{ _: 'OTH', schemeID: 'UN/ECE 5153', schemeAgencyID: '6' }] }] }]
+        }]
+      }],
+      LegalMonetaryTotal: [{
+        LineExtensionAmount: [{ _: Number(inv.subtotal || total).toFixed(2) * 1, currencyID: 'MYR' }],
+        TaxExclusiveAmount: [{ _: Number((total - tax).toFixed(2)), currencyID: 'MYR' }],
+        TaxInclusiveAmount: [{ _: total, currencyID: 'MYR' }],
+        PayableAmount: [{ _: total, currencyID: 'MYR' }]
+      }],
+      InvoiceLine: items
+    }]
+  };
+}
+function downloadMyInvois(inv) {
+  const s = state.settings || {};
+  if (!s.tinNo) { showToast('Isi No. TIN kedai dahulu di Master Admin → E-Invois LHDN.'); return; }
+  const json = buildMyInvoisJson(inv);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(json, null, 2)], { type: 'application/json' }));
+  a.download = 'MyInvois-' + String(inv.docNo || inv.invoiceId).replace(/[^A-Za-z0-9-]/g, '-') + '.json';
+  a.click();
+  if (typeof auditLog === 'function') auditLog('EINVOIS_JANA', inv.docNo || '', inv.total);
+  showToast('Fail MyInvois dijana. Hantar di portal MyInvois LHDN.');
+}
+function renderEinvoiceCard() {
+  const host = document.getElementById('einvoiceCardHost');
+  if (!host) return;
+  const s = state.settings || {};
+  const invoices = (state.invoices || []).filter(i => i.docType !== 'quote').slice(0, 20);
+  host.innerHTML =
+    '<div class="owner-row"><input id="tinInput" placeholder="No. TIN kedai (cth C1234567890)" value="' + escHtml(s.tinNo || '') + '" style="flex:2">' +
+    '<input id="msicInput" placeholder="Kod MSIC" value="' + escHtml(s.msicCode || '') + '" style="flex:1">' +
+    '<button class="btn btn-success" id="tinSaveBtn">Simpan</button></div>' +
+    '<p style="font-size:12px;color:var(--muted)">Fail JSON format MyInvois dijana dari invois. Hantar fail di portal MyInvois LHDN untuk pengesahan. Penghantaran automatik perlukan akaun API MyInvois pemilik.</p>' +
+    (invoices.length ? invoices.map(inv =>
+      '<div class="owner-row" style="align-items:center;margin:6px 0"><span style="flex:1">🧾 <b>' + escHtml(inv.docNo || '') + '</b> · ' + escHtml(inv.customerName || '') + ' · RM ' + Number(inv.total || 0).toFixed(2) + '</span>' +
+      '<button class="btn btn-outline" data-einv="' + escHtml(inv.invoiceId) + '">⬇️ MyInvois JSON</button></div>').join('')
+      : '<p style="color:var(--muted);font-size:13px">Belum ada invois. Buat invois di Invois & LO dahulu.</p>');
+  document.getElementById('tinSaveBtn').addEventListener('click', () => {
+    state.settings.tinNo = document.getElementById('tinInput').value.trim();
+    state.settings.msicCode = document.getElementById('msicInput').value.trim();
+    saveLocalState();
+    queuePost({ action: 'saveSettings', settings: { tinNo: state.settings.tinNo, msicCode: state.settings.msicCode } }, 'settings-tin');
+    showToast('Maklumat e-invois disimpan.');
+  });
+  host.querySelectorAll('[data-einv]').forEach(b => b.addEventListener('click', () => {
+    const inv = (state.invoices || []).find(i => i.invoiceId === b.dataset.einv);
+    if (inv) downloadMyInvois(inv);
+  }));
+}
+(function () {
+  const masterView = document.getElementById('masterView');
+  if (masterView && !document.getElementById('einvoiceCardHost')) {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = '<h3>🧾 E-Invois LHDN MyInvois</h3><div id="einvoiceCardHost"></div>';
+    masterView.appendChild(card);
+  }
+  renderEinvoiceCard();
 })();
