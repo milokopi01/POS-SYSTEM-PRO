@@ -24,7 +24,7 @@ const DB_SCHEMAS = {
     'status', 'expiryDate', 'ownerPassword', 'paperSize', 'taxRate',
     'serviceRate', 'tableCount', 'receiptFooter', 'qrImage', 'isSetupDone', 'createdAt',
     'regNo', 'shopEmail', 'bankName', 'bankAccount', 'bankHolder',
-    'invoicePrefix', 'paymentTermsDays', 'signatoryName', 'signatoryTitle', 'navHidden', 'folderId', 'spreadsheetId', 'staffJson', 'duitnowPayload', 'tinNo', 'msicCode', 'shopToken'
+    'invoicePrefix', 'paymentTermsDays', 'signatoryName', 'signatoryTitle', 'navHidden', 'folderId', 'spreadsheetId', 'staffJson', 'duitnowPayload', 'tinNo', 'msicCode', 'shopToken', 'suppliersJson'
   ],
   'Products': [
     'shopId', 'id', 'barcode', 'name', 'category', 'costPrice', 'price', 'stock', 'minStock', 'icon'
@@ -495,6 +495,7 @@ function handleGetShopData(shopId) {
       duitnowPayload: shop.duitnowPayload || '',
       tinNo: shop.tinNo || '',
       msicCode: shop.msicCode || '',
+      suppliers: safeJsonParse(shop.suppliersJson, []),
       isSetupDone: shop.isSetupDone === true || String(shop.isSetupDone).toUpperCase() === 'TRUE'
     },
     products: products,
@@ -639,6 +640,7 @@ function handleSaveSettings(shopId, s) {
   if (s.duitnowPayload !== undefined) sh.getRange(row, 31).setValue(s.duitnowPayload);
   if (s.tinNo !== undefined) sh.getRange(row, 32).setValue(s.tinNo);
   if (s.msicCode !== undefined) sh.getRange(row, 33).setValue(s.msicCode);
+  if (s.suppliers !== undefined) sh.getRange(row, 35).setValue(JSON.stringify(s.suppliers || []));
 
   return { ok: true };
 }

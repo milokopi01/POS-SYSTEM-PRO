@@ -3624,3 +3624,98 @@ function shopToken() {
   try { return localStorage.getItem('POS_TOKEN_' + CURRENT_SHOP_ID) || ''; } catch (e) { return ''; }
 }
 shopToken();
+
+// =========================================================================
+// v5.9 — STOK LANJUTAN: amaran stok rendah, tarikh luput, stocktake,
+// pembekal dan pesanan belian (PO).
+// =========================================================================
+function stockAlerts() {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const low = [], expiring = [], expired = [];
+  (state.products || []).forEach(p => {
+    if (Number(p.stock) <= (Number(p.minStock) || 5)) low.push(p);
+    if (p.expiryDate) {
+      const d = new Date(p.expiryDate); d.setHours(0, 0, 0, 0);
+      const days = Math.round((d - today) / 86400000);
+      if (days < 0) expired.push({ p, days });
+      else if (days <= 7) expiring.push({ p, days });
+    }
+  });
+  return { low, expiring, expired };
+}
+function renderStockCard() {
+  const host = document.getElementById('stockCardHost');
+  if (!host) return;
+  const a = stockAlerts();
+  const suppliers = (state.settings && state.settings.suppliers) || [];
+  host.innerHTML =
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:10px 0">' +
+    [['⚠️ Stok Rendah', a.low.length, '#fff7ed', '#9a3412'], ['⏳ Luput ≤7 Hari', a.expiring.length, '#fefce8', '#854d0e'], ['🚫 Sudah Luput', a.expired.length, '#fef2f2', '#991b1b']]
+      .map(x => '<div style="background:' + x[2] + ';border-radius:16px;padding:14px;text-align:center"><small>' + x[0] + '</small><div style="font-size:24px;font-weight:900;color:' + x[3] + '">' + x[1] + '</div></div>').join('') + '</div>' +
+    (a.low.length ? '<h4>Stok Rendah — tekan untuk stocktake</h4>' + a.low.map(p =>
+      '<div class="owner-row" style="align-items:center;margin:5px 0"><span style="flex:1">' + escHtml(p.name) + ' · stok <b>' + p.stock + '</b>' + (p.expiryDate ? ' · luput ' + escHtml(p.expiryDate) : '') + '</span>' +
+      '<button class="btn btn-outline" data-stocktake="' + escHtml(p.id) + '">Stocktake</button>' +
+      '<button class="btn btn-outline" data-expiry="' + escHtml(p.id) + '">Tarikh Luput</button></div>').join('') : '<p style="color:var(--muted)">Stok semua mencukupi. 🎉</p>') +
+    (a.expiring.length || a.expired.length ? '<h4>Amaran Luput</h4>' +
+      a.expired.map(x => '<p>🚫 ' + escHtml(x.p.name) + ' luput ' + Math.abs(x.days) + ' hari lepas</p>').join('') +
+      a.expiring.map(x => '<p>⏳ ' + escHtml(x.p.name) + ' luput dalam ' + x.days + ' hari</p>').join('') : '') +
+    '<h4 style="margin-top:16px">🚚 Pembekal & Pesanan Belian</h4>' +
+    '<div class="owner-row"><input id="supplierName" placeholder="Nama pembekal" style="flex:2"><input id="supplierPhone" placeholder="Telefon" style="flex:1"><button class="btn btn-success" id="supplierAddBtn">Tambah</button></div>' +
+    suppliers.map((s, i) => '<div class="owner-row" style="align-items:center;margin:5px 0"><span style="flex:1">🚚 <b>' + escHtml(s.name) + '</b> ' + escHtml(s.phone || '') + '</span>' +
+      '<button class="btn btn-outline" data-po="' + i + '">Jana PO Stok Rendah</button></div>').join('');
+  host.querySelectorAll('[data-stocktake]').forEach(b => b.addEventListener('click', () => {
+    const p = state.products.find(x => x.id === b.dataset.stocktake);
+    if (!p) return;
+    const val = prompt('Stocktake ' + p.name + '\nStok dalam sistem: ' + p.stock + '\nMasukkan stok fizikal sebenar:', p.stock);
+    if (val === null) return;
+    const actual = Number(val);
+    if (isNaN(actual) || actual < 0) return showToast('Jumlah tidak sah.');
+    const delta = actual - Number(p.stock);
+    p.stock = actual;
+    saveLocalState();
+    queuePost({ action: 'saveProduct', product: p }, 'product-' + p.id);
+    if (typeof auditLog === 'function') auditLog('STOCKTAKE', p.name + ' beza ' + delta, 0);
+    renderStockCard(); if (typeof renderProducts === 'function') renderProducts();
+    showToast('Stocktake ' + p.name + ' disimpan: ' + actual + ' (beza ' + delta + ').');
+  }));
+  host.querySelectorAll('[data-expiry]').forEach(b => b.addEventListener('click', () => {
+    const p = state.products.find(x => x.id === b.dataset.expiry);
+    if (!p) return;
+    const val = prompt('Tarikh luput ' + p.name + ' (YYYY-MM-DD):', p.expiryDate || '');
+    if (val === null) return;
+    p.expiryDate = val.trim();
+    saveLocalState();
+    queuePost({ action: 'saveProduct', product: p }, 'product-' + p.id);
+    renderStockCard();
+    showToast('Tarikh luput disimpan.');
+  }));
+  const addBtn = document.getElementById('supplierAddBtn');
+  if (addBtn) addBtn.addEventListener('click', () => {
+    const name = document.getElementById('supplierName').value.trim();
+    const phone = document.getElementById('supplierPhone').value.trim();
+    if (!name) return showToast('Isi nama pembekal.');
+    state.settings.suppliers = suppliers.concat([{ name, phone }]);
+    saveLocalState();
+    queuePost({ action: 'saveSettings', settings: { suppliers: state.settings.suppliers } }, 'settings-suppliers');
+    renderStockCard();
+  });
+  host.querySelectorAll('[data-po]').forEach(b => b.addEventListener('click', () => {
+    const s = suppliers[Number(b.dataset.po)];
+    if (!s) return;
+    const lines = a.low.map(p => '• ' + p.name + ' — baki ' + p.stock + ', pesan ' + Math.max(10, (Number(p.minStock) || 5) * 2) + ' unit');
+    const text = 'PESANAN BELIAN\n' + ((state.settings && state.settings.shopName) || CURRENT_SHOP_ID) + '\nKepada: ' + s.name + '\nTarikh: ' + new Date().toLocaleDateString('ms-MY') + '\n\n' + (lines.join('\n') || 'Tiada stok rendah.') + '\n\nTerima kasih.';
+    if (s.phone) window.open('https://wa.me/' + s.phone.replace(/\D/g, '') + '?text=' + encodeURIComponent(text), '_blank');
+    else { navigator.clipboard && navigator.clipboard.writeText(text); showToast('PO disalin. Tampal kepada pembekal.'); }
+    if (typeof auditLog === 'function') auditLog('PO_JANA', s.name, 0);
+  }));
+}
+(function () {
+  const view = document.getElementById('purchaseView') || document.getElementById('masterView');
+  if (view && !document.getElementById('stockCardHost')) {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = '<h3>📦 Stok Lanjutan</h3><div id="stockCardHost"></div>';
+    view.appendChild(card);
+  }
+  renderStockCard();
+})();
