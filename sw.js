@@ -1,5 +1,5 @@
-const CACHE_NAME = 'universal-pos-offline-v4-4';
-const ASSETS = ['./', './index.html', './style.css?v=4.4', './app.js?v=4.4', './manifest.json'];
+const CACHE_NAME = 'universal-pos-snap-ocr-v4-5';
+const ASSETS = ['./', './index.html', './style.css?v=4.5', './app.js?v=4.5', './manifest.json'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(ASSETS)));
@@ -20,7 +20,7 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(
     caches.match(e.request).then((cached) => {
       const network = fetch(e.request).then((res) => {
-        if (res && res.ok) {
+        if (res && (res.ok || res.type === 'opaque')) {
           const copy = res.clone();
           caches.open(CACHE_NAME).then((c) => c.put(e.request, copy));
         }

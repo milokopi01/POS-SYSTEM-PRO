@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * UNIVERSAL POS 3D PRO v4.4 (SAAS MULTI-KEDAI + BELIAN STOK + INVOIS/LO)
+ * UNIVERSAL POS 3D PRO v4.5 (SAAS MULTI-KEDAI + BELIAN STOK + INVOIS/LO)
  * =========================================================================
  * Pangkalan Data Utama: Google Sheets
  *
@@ -41,7 +41,8 @@ const DB_SCHEMAS = {
   'Sales': [
     'shopId', 'receiptNo', 'date', 'orderType', 'paymentMethod',
     'subtotal', 'discount', 'tax', 'service', 'total', 'totalCost',
-    'profit', 'cashReceived', 'change', 'itemsJson'
+    'profit', 'cashReceived', 'change', 'itemsJson',
+    'paymentRef', 'proofAmount', 'proofUrl', 'proofMethod'
   ],
   'Invoices': [
     'shopId', 'invoiceId', 'docType', 'docNo', 'docDate', 'dueDate', 'status',
@@ -208,7 +209,7 @@ function doPost(e) {
       case 'clearTable':
         return handleClearTable(shopId, body.tableName);
       case 'saveSale':
-        return handleSaveSale(shopId, body.receipt, body.stockUpdates || []);
+        return handleSaveSale(shopId, body.receipt, body.stockUpdates || [], body.proofDataUrl || '');
       case 'voidSale':
         return handleVoidSale(shopId, body.receiptNo);
       case 'saveInvoice':
@@ -322,7 +323,11 @@ function handleGetShopData(shopId) {
       profit: Number(r.profit) || 0,
       cashReceived: Number(r.cashReceived) || 0,
       change: Number(r.change) || 0,
-      items: JSON.parse(r.itemsJson || '[]')
+      items: JSON.parse(r.itemsJson || '[]'),
+      paymentProof: r.paymentRef || r.proofUrl ? {
+        refNo: String(r.paymentRef || ''), amount: Number(r.proofAmount) || 0,
+        proofUrl: String(r.proofUrl || ''), method: String(r.proofMethod || '')
+      } : null
     }))
     .reverse().slice(0, 1000);
 
@@ -637,18 +642,35 @@ function handleClearTable(shopId, tableName) {
   return { ok: true };
 }
 
-function handleSaveSale(shopId, r, stockUpdates) {
+function saveProofImage(shopId, receiptNo, proofDataUrl) {
+  if (!proofDataUrl || String(proofDataUrl).indexOf('base64,') < 0) return '';
+  try {
+    const folderName = 'POS-SYSTEM-PRO Resit Bukti';
+    const folders = DriveApp.getFoldersByName(folderName);
+    const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(folderName);
+    const base64 = String(proofDataUrl).split('base64,')[1];
+    const blob = Utilities.newBlob(Utilities.base64Decode(base64), 'image/jpeg',
+      shopId + '-' + String(receiptNo || 'resit').replace(/[^A-Za-z0-9-]/g, '') + '.jpg');
+    return folder.createFile(blob).getUrl();
+  } catch (_) { return ''; }
+}
+function saleRowValues(shopId, r, proofUrl) {
+  const proof = r.paymentProof || {};
+  return [
+    shopId, r.receiptNo, r.date, r.orderType, r.paymentMethod,
+    r.subtotal, r.discount, r.tax, r.service, r.total,
+    r.totalCost || 0, r.profit || 0, r.cashReceived, r.change,
+    JSON.stringify(r.items || []),
+    proof.refNo || '', Number(proof.amount) || '', proofUrl || proof.proofUrl || '', proof.method || ''
+  ];
+}
+function handleSaveSale(shopId, r, stockUpdates, proofDataUrl) {
   const salesSh = getSheetSafe('Sales');
   if (r && r.receiptNo && sheetToObjects(salesSh).some(x =>
     String(x.shopId || '').trim().toUpperCase() === shopId && String(x.receiptNo) === String(r.receiptNo))) {
     return { ok: true, duplicate: true };
   }
-  salesSh.appendRow([
-    shopId, r.receiptNo, r.date, r.orderType, r.paymentMethod,
-    r.subtotal, r.discount, r.tax, r.service, r.total,
-    r.totalCost || 0, r.profit || 0, r.cashReceived, r.change,
-    JSON.stringify(r.items || [])
-  ]);
+  salesSh.appendRow(saleRowValues(shopId, r, saveProofImage(shopId, r.receiptNo, proofDataUrl)));
 
   if (r.orderType && r.orderType !== 'Walk-In / Kaunter') {
     handleClearTable(shopId, r.orderType);
@@ -796,7 +818,7 @@ function applySyncOp(shopId, op) {
     case 'saveTableAndKds': return handleSaveTableAndKds(shopId, op);
     case 'completeKds': return handleCompleteKds(shopId, op.orderId, op.tableName);
     case 'clearTable': return handleClearTable(shopId, op.tableName);
-    case 'saveSale': return handleSaveSale(shopId, op.receipt, op.stockUpdates || []);
+    case 'saveSale': return handleSaveSale(shopId, op.receipt, op.stockUpdates || [], op.proofDataUrl || '');
     case 'voidSale': return handleVoidSale(shopId, op.receiptNo);
     case 'saveInvoice': return handleSaveInvoice(shopId, op.invoice || {}, op.customer || null, op.stockUpdates || []);
     case 'deleteInvoice': return handleDeleteInvoice(shopId, op.invoiceId, op.stockUpdates || []);
@@ -836,12 +858,7 @@ function handleSyncBatch(shopId, body) {
       const r = op.receipt || {};
       if (r.receiptNo && !existingReceipts.has(String(r.receiptNo))) {
         existingReceipts.add(String(r.receiptNo));
-        rows.push([
-          shopId, r.receiptNo, r.date, r.orderType, r.paymentMethod,
-          r.subtotal, r.discount, r.tax, r.service, r.total,
-          r.totalCost || 0, r.profit || 0, r.cashReceived, r.change,
-          JSON.stringify(r.items || [])
-        ]);
+        rows.push(saleRowValues(shopId, r, saveProofImage(shopId, r.receiptNo, op.proofDataUrl)));
         (op.stockUpdates || []).forEach(u => {
           const key = String(u.id);
           stockAgg[key] = (stockAgg[key] || 0) + (Number(u.delta) || 0);

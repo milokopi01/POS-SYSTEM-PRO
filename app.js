@@ -230,7 +230,13 @@ async function flushOutbox() {
   updateSyncPill();
   try {
     while (outbox.length) {
-      const batch = outbox.slice(0, 50);
+      const batch = [];
+      let batchBytes = 0;
+      for (const op of outbox) {
+        const size = JSON.stringify(op.payload).length;
+        if (batch.length && (batch.length >= 50 || batchBytes + size > 900000)) break;
+        batch.push(op); batchBytes += size;
+      }
       const res = await apiPost({
         action: 'syncBatch',
         deviceId: DEVICE_ID,
@@ -968,6 +974,7 @@ function openPaymentModal() {
   const noQr = document.getElementById('noQrMsg');
   if (state.settings.qrImage) { qrImg.src = state.settings.qrImage; qrImg.style.display = 'block'; noQr.style.display = 'none'; }
   else { qrImg.style.display = 'none'; noQr.style.display = 'block'; }
+  if (typeof updateSnapButtonVisibility === 'function') updateSnapButtonVisibility();
   document.getElementById('payModal').classList.add('open');
 }
 
@@ -980,6 +987,7 @@ document.querySelectorAll('.pay-method-btn').forEach(btn => {
     selectedPaymentMethod = btn.dataset.method;
     document.getElementById('cashSection').style.display = selectedPaymentMethod === 'Tunai' ? 'block' : 'none';
     document.getElementById('qrPreviewSection').style.display = selectedPaymentMethod.includes('QR') ? 'block' : 'none';
+    if (typeof updateSnapButtonVisibility === 'function') updateSnapButtonVisibility();
   });
 });
 
@@ -1000,9 +1008,10 @@ document.querySelectorAll('.quick-cash button').forEach(btn => {
   });
 });
 
-document.getElementById('confirmPayBtn').addEventListener('click', async () => {
+document.getElementById('confirmPayBtn').addEventListener('click', () => completeSale(null));
+async function completeSale(paymentProof) {
   const t = calculateTotals();
-  const cashReceived = selectedPaymentMethod === 'Tunai' ? (parseFloat(document.getElementById('cashReceivedInput').value) || 0) : t.grandTotal;
+  const cashReceived = paymentProof ? paymentProof.amount : (selectedPaymentMethod === 'Tunai' ? (parseFloat(document.getElementById('cashReceivedInput').value) || 0) : t.grandTotal);
   if (selectedPaymentMethod === 'Tunai' && cashReceived < t.grandTotal - 0.001) return showToast('Wang diterima tidak mencukupi!');
 
   const stockUpdates = [];
@@ -1028,7 +1037,11 @@ document.getElementById('confirmPayBtn').addEventListener('click', async () => {
     profit: t.profit,
     cashReceived,
     change: Math.max(0, cashReceived - t.grandTotal),
-    items: structuredClone(cart)
+    items: structuredClone(cart),
+    paymentProof: paymentProof ? {
+      amount: paymentProof.amount, refNo: paymentProof.refNo, dateText: paymentProof.dateText,
+      method: paymentProof.method, imageHash: paymentProof.imageHash, thumbDataUrl: paymentProof.thumbDataUrl
+    } : null
   };
 
   state.sales.unshift(receipt);
@@ -1037,7 +1050,7 @@ document.getElementById('confirmPayBtn').addEventListener('click', async () => {
   document.getElementById('payModal').classList.remove('open');
 
   printReceipt(receipt);
-  queuePost({ action: 'saveSale', receipt, stockUpdates });
+  queuePost({ action: 'saveSale', receipt, stockUpdates, proofDataUrl: paymentProof ? paymentProof.proofDataUrl : '' });
 
   activeTable = null;
   cart = [];
@@ -1045,7 +1058,7 @@ document.getElementById('confirmPayBtn').addEventListener('click', async () => {
   renderCart();
   renderProducts();
   showToast(`Transaksi ${receipt.receiptNo} selesai!`);
-});
+}
 
 function printReceipt(r) {
   const s = state.settings;
@@ -2413,3 +2426,294 @@ document.querySelector('.brand-logo').addEventListener('click', () => {
   }
 });
 applyNavVisibility();
+
+
+// =========================================================================
+// v4.5 — SNAP RESIT ONLINE + OCR KUALITI TINGGI (tanpa AI cloud)
+// Enjin OCR dimuat malas hanya bila juruwang tekan Snap, jadi app kekal
+// ringan dan smooth. Pipeline: baiki gambar -> baca berbilang laluan ->
+// undi bacaan terbaik -> banding jumlah troli -> juruwang sahkan.
+// =========================================================================
+let ocrWorkerPromise = null;
+let pendingProof = null;
+
+function loadOcrEngine(onProgress) {
+  if (window.Tesseract) return Promise.resolve(window.Tesseract);
+  if (!ocrWorkerPromise) {
+    ocrWorkerPromise = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+      s.onload = () => resolve(window.Tesseract);
+      s.onerror = () => { ocrWorkerPromise = null; reject(new Error('Enjin OCR belum dapat dimuat. Semak internet untuk muat pertama.')); };
+      document.head.appendChild(s);
+    });
+  }
+  return ocrWorkerPromise;
+}
+
+// --- Parser teks resit (boleh diuji tanpa kamera) ---
+function parseReceiptText(text, cartTotal) {
+  const raw = String(text || '');
+  const lines = raw.split(/\n+/).map(l => l.trim()).filter(Boolean);
+  const joined = lines.join('\n');
+
+  // Calon jumlah: betulkan huruf yang selalu tertukar dalam konteks nombor
+  const candidates = [];
+  const amountRe = /(RM|MYR)?\s*([0-9OIlSB]{1,3}(?:[.,][0-9OIlSB]{3})*[.,][0-9OIlSB]{2})\b/gi;
+  lines.forEach(line => {
+    let m;
+    amountRe.lastIndex = 0;
+    while ((m = amountRe.exec(line)) !== null) {
+      const cleaned = m[2].replace(/[O]/gi, '0').replace(/[Il]/g, '1').replace(/S/gi, '5').replace(/B/gi, '8');
+      let numText = cleaned;
+      if (/^\d{1,3}(,\d{3})+\.\d{2}$/.test(numText)) numText = numText.replace(/,/g, '');
+      else if (/^\d+,\d{2}$/.test(numText)) numText = numText.replace(',', '.');
+      else numText = numText.replace(/,/g, '');
+      const value = parseFloat(numText);
+      if (!(value > 0) || value > 1000000) continue;
+      let score = 0;
+      if (m[1]) score += 40;
+      if (/(jumlah|amount|total|bayaran|payment|paid|transfer|duitnow)/i.test(line)) score += 35;
+      if (cartTotal && Math.abs(value - cartTotal) < 0.005) score += 60;
+      else if (cartTotal && Math.abs(value - cartTotal) <= 1) score += 15;
+      score += Math.min(value, 500) / 50;
+      candidates.push({ value, score, line });
+    }
+  });
+  candidates.sort((a, b) => b.score - a.score);
+  const amount = candidates.length ? candidates[0].value : null;
+
+  // No rujukan
+  let refNo = '';
+  const refMatch = joined.match(/(?:rujukan|reference|ref(?:erence)?\s*(?:no|number)?|transaction\s*id|transaksi|no\.?\s*transaksi)\s*[:#]?\s*([A-Z0-9][A-Z0-9\-]{5,})/i);
+  if (refMatch) refNo = refMatch[1].replace(/-+$/, '').toUpperCase();
+
+  // Tarikh & masa
+  let dateText = '';
+  const dateMatch = joined.match(/(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}|\d{1,2}\s+(?:Jan|Feb|Mac|Mar|Apr|Mei|May|Jun|Jul|Ogos|Aug|Sep|Okt|Oct|Nov|Dis|Dec)[a-z]*\s+\d{4})/i);
+  if (dateMatch) dateText = dateMatch[1];
+  const timeMatch = joined.match(/\b(\d{1,2}[:.]\d{2}(?::\d{2})?\s*(?:AM|PM|PG|PTG|MLM)?)\b/i);
+  if (timeMatch) dateText = (dateText + ' ' + timeMatch[1]).trim();
+
+  // Kaedah / bank
+  const methods = [
+    [/duitnow/i, 'DuitNow'], [/touch\s*'?n\s*go|tng/i, "Touch 'n Go"], [/grabpay/i, 'GrabPay'],
+    [/boost/i, 'Boost'], [/shopeepay/i, 'ShopeePay'], [/maybank/i, 'Maybank'], [/cimb/i, 'CIMB'],
+    [/public\s*bank/i, 'Public Bank'], [/\brhb\b/i, 'RHB'], [/hong\s*leong/i, 'Hong Leong'],
+    [/bank\s*islam/i, 'Bank Islam'], [/ambank/i, 'AmBank'], [/bank\s*rakyat/i, 'Bank Rakyat'],
+    [/bsn/i, 'BSN'], [/uob/i, 'UOB'], [/ocbc/i, 'OCBC'], [/hsbc/i, 'HSBC']
+  ];
+  let method = '';
+  for (const [re, name] of methods) if (re.test(joined)) { method = name; break; }
+
+  const success = /(berjaya|successful|success|completed|selesai|approved)/i.test(joined);
+  return { amount, refNo, dateText, method, success, candidates: candidates.slice(0, 5), text: raw };
+}
+
+function receiptDateIsToday(dateText) {
+  if (!dateText) return null;
+  const months = { jan:0,feb:1,mac:2,mar:2,apr:3,mei:4,may:4,jun:5,jul:6,ogos:7,aug:7,sep:8,okt:9,oct:9,nov:10,dis:11,dec:11 };
+  let d = null;
+  let m = dateText.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
+  if (m) {
+    let year = parseInt(m[3]); if (year < 100) year += 2000;
+    d = new Date(year, parseInt(m[2]) - 1, parseInt(m[1]));
+  } else {
+    m = dateText.match(/(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/);
+    if (m && months[m[2].slice(0,3).toLowerCase()] !== undefined) {
+      d = new Date(parseInt(m[3]), months[m[2].slice(0,3).toLowerCase()], parseInt(m[1]));
+    }
+  }
+  if (!d || isNaN(d)) return null;
+  const now = new Date();
+  return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+}
+
+// --- Pemprosesan imej: beberapa laluan, berhenti awal bila yakin ---
+function drawScaled(img, maxW) {
+  const scale = Math.min(1, maxW / img.naturalWidth);
+  const w = Math.max(1, Math.round(img.naturalWidth * scale));
+  const h = Math.max(1, Math.round(img.naturalHeight * scale));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  c.getContext('2d').drawImage(img, 0, 0, w, h);
+  return c;
+}
+function enhanceCanvas(src, mode) {
+  const c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(src, 0, 0);
+  const data = ctx.getImageData(0, 0, c.width, c.height);
+  const px = data.data;
+  const gray = new Float32Array(c.width * c.height);
+  let sum = 0;
+  for (let i = 0, j = 0; i < px.length; i += 4, j++) {
+    gray[j] = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+    sum += gray[j];
+  }
+  const mean = sum / gray.length;
+  const darkBg = mean < 115;
+  if (mode === 'contrast') {
+    // Regangan kontras + tajamkan ringan
+    let lo = 255, hi = 0;
+    for (let j = 0; j < gray.length; j += 7) { if (gray[j] < lo) lo = gray[j]; if (gray[j] > hi) hi = gray[j]; }
+    const range = Math.max(1, hi - lo);
+    for (let i = 0, j = 0; i < px.length; i += 4, j++) {
+      let v = ((gray[j] - lo) / range) * 255;
+      if (darkBg) v = 255 - v;
+      px[i] = px[i + 1] = px[i + 2] = v;
+    }
+  } else if (mode === 'threshold') {
+    // Ambang Otsu hitam-putih
+    const hist = new Array(256).fill(0);
+    for (let j = 0; j < gray.length; j++) hist[Math.round(gray[j])]++;
+    let total = gray.length, sumAll = 0;
+    for (let t = 0; t < 256; t++) sumAll += t * hist[t];
+    let sumB = 0, wB = 0, maxVar = -1, threshold = 128;
+    for (let t = 0; t < 256; t++) {
+      wB += hist[t]; if (!wB) continue;
+      const wF = total - wB; if (!wF) break;
+      sumB += t * hist[t];
+      const mB = sumB / wB, mF = (sumAll - sumB) / wF;
+      const between = wB * wF * (mB - mF) * (mB - mF);
+      if (between > maxVar) { maxVar = between; threshold = t; }
+    }
+    for (let i = 0, j = 0; i < px.length; i += 4, j++) {
+      let v = gray[j] > threshold ? 255 : 0;
+      if (darkBg) v = 255 - v;
+      px[i] = px[i + 1] = px[i + 2] = v;
+    }
+  }
+  ctx.putImageData(data, 0, 0);
+  return c;
+}
+function simpleHash(str) {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < str.length; i += 13) {
+    const ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  return (h2 >>> 0).toString(16) + (h1 >>> 0).toString(16);
+}
+
+async function runReceiptOcr(file, cartTotal, onProgress) {
+  const img = await new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const im = new Image();
+    im.onload = () => resolve(im);
+    im.onerror = reject;
+    im.src = url;
+  });
+  // Gambar bukti mampat untuk simpanan/audit
+  const proofCanvas = drawScaled(img, 1000);
+  const proofDataUrl = proofCanvas.toDataURL('image/jpeg', 0.72);
+  const thumbDataUrl = drawScaled(img, 320).toDataURL('image/jpeg', 0.65);
+
+  onProgress('Memuat enjin OCR…');
+  const Tesseract = await loadOcrEngine(onProgress);
+  const base = drawScaled(img, 1700);
+  const passes = [
+    { name: 'kontras', canvas: enhanceCanvas(base, 'contrast') },
+    { name: 'hitam-putih', canvas: enhanceCanvas(base, 'threshold') },
+    { name: 'asal', canvas: base }
+  ];
+  let best = null;
+  for (let i = 0; i < passes.length; i++) {
+    onProgress('Membaca resit… laluan ' + (i + 1) + '/' + passes.length);
+    const result = await Tesseract.recognize(passes[i].canvas, 'eng', {
+      logger: m => { if (m.status === 'recognizing text') onProgress('Membaca resit… ' + Math.round(m.progress * 100) + '%'); }
+    });
+    const parsed = parseReceiptText(result.data.text, cartTotal);
+    parsed.confidence = result.data.confidence || 0;
+    const score = (parsed.amount !== null ? 50 : 0) +
+      (parsed.amount !== null && Math.abs(parsed.amount - cartTotal) < 0.005 ? 60 : 0) +
+      (parsed.refNo ? 20 : 0) + (parsed.dateText ? 10 : 0) + parsed.confidence / 2;
+    parsed._score = score;
+    if (!best || score > best._score) best = parsed;
+    // Berhenti awal bila jumlah padan tepat dan yakin — kekal smooth
+    if (parsed.amount !== null && Math.abs(parsed.amount - cartTotal) < 0.005 && parsed.confidence >= 50) break;
+  }
+  return { ...best, proofDataUrl, thumbDataUrl, imageHash: simpleHash(proofDataUrl) };
+}
+
+// --- UI snap resit ---
+function updateSnapButtonVisibility() {
+  const btn = document.getElementById('snapReceiptBtn');
+  if (btn) btn.style.display = selectedPaymentMethod === 'Tunai' ? 'none' : 'block';
+}
+function openSnapResult(result) {
+  const t = calculateTotals();
+  pendingProof = result;
+  const modal = document.getElementById('ocrModal');
+  document.getElementById('ocrPreviewImg').src = result.thumbDataUrl;
+  document.getElementById('ocrProgress').style.display = 'none';
+  document.getElementById('ocrResult').style.display = 'block';
+  document.getElementById('ocrAmountInput').value = result.amount !== null ? result.amount.toFixed(2) : '';
+  document.getElementById('ocrRefText').textContent = result.refNo || '—';
+  document.getElementById('ocrDateText').textContent = result.dateText || '—';
+  document.getElementById('ocrMethodText').textContent = result.method || selectedPaymentMethod;
+  renderOcrVerdict();
+  modal.classList.add('open');
+}
+function renderOcrVerdict() {
+  if (!pendingProof) return;
+  const t = calculateTotals();
+  const amount = parseFloat(document.getElementById('ocrAmountInput').value);
+  const verdict = document.getElementById('ocrVerdict');
+  const warnings = [];
+  const duplicate = (state.sales || []).some(s => s.paymentProof && (
+    (pendingProof.refNo && s.paymentProof.refNo === pendingProof.refNo) ||
+    (pendingProof.imageHash && s.paymentProof.imageHash === pendingProof.imageHash)
+  ));
+  if (duplicate) warnings.push('Resit/rujukan ini pernah digunakan');
+  if (receiptDateIsToday(pendingProof.dateText) === false) warnings.push('Tarikh resit bukan hari ini');
+  const match = !isNaN(amount) && Math.abs(amount - t.grandTotal) < 0.005;
+  if (match && !warnings.length) {
+    verdict.className = 'ocr-verdict ok';
+    verdict.innerHTML = '✅ <b>JUMLAH PADAN DENGAN TROLI</b><div class="ocr-big">' + formatRM(amount) + '</div><small>Troli ' + formatRM(t.grandTotal) + ' · beza RM 0.00</small>';
+  } else {
+    const diff = isNaN(amount) ? null : amount - t.grandTotal;
+    verdict.className = 'ocr-verdict warn';
+    verdict.innerHTML = '⚠️ <b>' + (isNaN(amount) ? 'JUMLAH TIDAK DAPAT DIBACA' : 'JUMLAH TIDAK PADAN') + '</b>' +
+      '<div class="ocr-big">' + (isNaN(amount) ? 'RM —' : formatRM(amount)) + '</div>' +
+      '<small>Troli ' + formatRM(t.grandTotal) + (diff !== null ? ' · ' + (diff < 0 ? 'kurang ' + formatRM(-diff) : 'lebih ' + formatRM(diff)) : ' · betulkan jumlah di bawah') + '</small>' +
+      (warnings.length ? '<div class="ocr-warnline">' + warnings.map(escHtml).join(' · ') + '</div>' : '');
+  }
+  document.getElementById('ocrConfirmBtn').textContent = match && !warnings.length
+    ? '✔ Sahkan Bayaran & Siapkan Jualan' : 'Saya Semak — Terima Juga';
+}
+async function handleReceiptFile(file) {
+  if (!file) return;
+  const modal = document.getElementById('ocrModal');
+  document.getElementById('ocrResult').style.display = 'none';
+  const prog = document.getElementById('ocrProgress');
+  prog.style.display = 'block';
+  prog.textContent = 'Menyediakan gambar…';
+  modal.classList.add('open');
+  try {
+    const result = await runReceiptOcr(file, calculateTotals().grandTotal, msg => { prog.textContent = msg; });
+    openSnapResult(result);
+  } catch (err) {
+    prog.textContent = '⚠️ ' + err.message + ' Juruwang boleh key-in manual.';
+  }
+}
+document.getElementById('snapReceiptBtn').addEventListener('click', () => document.getElementById('receiptCameraInput').click());
+document.getElementById('receiptCameraInput').addEventListener('change', e => { handleReceiptFile(e.target.files[0]); e.target.value = ''; });
+document.getElementById('receiptGalleryInput').addEventListener('change', e => { handleReceiptFile(e.target.files[0]); e.target.value = ''; });
+document.getElementById('ocrGalleryBtn').addEventListener('click', () => document.getElementById('receiptGalleryInput').click());
+document.getElementById('ocrRetakeBtn').addEventListener('click', () => document.getElementById('receiptCameraInput').click());
+document.getElementById('ocrCloseBtn').addEventListener('click', () => { document.getElementById('ocrModal').classList.remove('open'); pendingProof = null; });
+document.getElementById('ocrAmountInput').addEventListener('input', renderOcrVerdict);
+document.getElementById('ocrConfirmBtn').addEventListener('click', () => {
+  if (!pendingProof) return;
+  const amount = parseFloat(document.getElementById('ocrAmountInput').value);
+  if (isNaN(amount) || amount <= 0) return showToast('Isi jumlah bayaran dahulu.');
+  const proof = {
+    amount, refNo: pendingProof.refNo || '', dateText: pendingProof.dateText || '',
+    method: pendingProof.method || selectedPaymentMethod,
+    imageHash: pendingProof.imageHash, thumbDataUrl: pendingProof.thumbDataUrl,
+    proofDataUrl: pendingProof.proofDataUrl
+  };
+  document.getElementById('ocrModal').classList.remove('open');
+  pendingProof = null;
+  completeSale(proof);
+});

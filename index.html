@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=4.4" />
+  <link rel="stylesheet" href="style.css?v=4.5" />
 </head>
 <body>
   <!-- TOPBAR TEMA FORMAL v4.1 -->
@@ -822,9 +822,37 @@
         <img id="shopQrImage" alt="QR Kedai" style="max-width:200px;border-radius:12px;border:2px solid #7dd3fc;display:none;margin:0 auto;" />
         <p id="noQrMsg" style="font-size:12px;color:#b45309;font-weight:700;">Tiada gambar QR dimuat naik. Muat naik di Urus Kedai.</p>
       </div>
+      <button class="snap-receipt-btn" id="snapReceiptBtn" style="display:none;">📸 Snap Resit Pelanggan<span>App baca jumlah sendiri — juruwang tak payah key-in</span></button>
+      <input type="file" id="receiptCameraInput" accept="image/*" capture="environment" style="display:none;" />
+      <input type="file" id="receiptGalleryInput" accept="image/*" style="display:none;" />
       <div style="display:flex;gap:8px;margin-top:6px;">
         <button class="btn btn-success" style="flex:1;" id="confirmPayBtn">✅ Sahkan & Cetak Resit</button>
         <button class="btn btn-outline" id="closePayModalBtn">Batal</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: HASIL OCR RESIT ONLINE -->
+  <div class="modal-backdrop" id="ocrModal">
+    <div class="modal-card">
+      <h3 style="color:#0369a1;">📸 Resit Dibaca App</h3>
+      <div id="ocrProgress" class="ocr-progress">Menyediakan gambar…</div>
+      <div id="ocrResult" style="display:none;">
+        <img id="ocrPreviewImg" alt="Gambar resit pelanggan" class="ocr-preview" />
+        <div id="ocrVerdict" class="ocr-verdict ok"></div>
+        <div class="form-group" style="margin-top:10px;">
+          <label>Jumlah Dibaca (RM) — boleh betulkan</label>
+          <input type="number" id="ocrAmountInput" class="form-control" step="0.01" style="font-size:19px;font-weight:900;" />
+        </div>
+        <div class="ocr-field"><span>Kaedah</span><b id="ocrMethodText">—</b></div>
+        <div class="ocr-field"><span>No. Rujukan</span><b id="ocrRefText">—</b></div>
+        <div class="ocr-field"><span>Tarikh / Masa Resit</span><b id="ocrDateText">—</b></div>
+        <button class="btn btn-success" style="width:100%;margin-top:12px;" id="ocrConfirmBtn">✔ Sahkan Bayaran &amp; Siapkan Jualan</button>
+        <div style="display:flex;gap:8px;margin-top:8px;">
+          <button class="btn btn-outline" style="flex:1;" id="ocrRetakeBtn">Snap Semula</button>
+          <button class="btn btn-outline" style="flex:1;" id="ocrGalleryBtn">📁 Galeri</button>
+          <button class="btn btn-outline" id="ocrCloseBtn">Batal</button>
+        </div>
       </div>
     </div>
   </div>
@@ -913,6 +941,6 @@
   <div id="printArea"></div>
   <div id="toast" class="toast"></div>
 
-  <script src="app.js?v=4.4"></script>
+  <script src="app.js?v=4.5"></script>
 </body>
 </html>
