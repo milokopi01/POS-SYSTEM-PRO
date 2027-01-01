@@ -1,5 +1,5 @@
-const CACHE_NAME = 'universal-pos-juruwang-audit-v5-4';
-const ASSETS = ['./', './index.html', './style.css?v=5.4', './app.js?v=5.4', './manifest.json'];
+const CACHE_NAME = 'universal-pos-qr-dinamik-v5-5';
+const ASSETS = ['./', './index.html', './style.css?v=5.5', './app.js?v=5.5', './manifest.json'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(ASSETS)));

@@ -983,6 +983,7 @@ function openPaymentModal() {
   if (state.settings.qrImage) { qrImg.src = state.settings.qrImage; qrImg.style.display = 'block'; noQr.style.display = 'none'; }
   else { qrImg.style.display = 'none'; noQr.style.display = 'block'; }
   if (typeof updateSnapButtonVisibility === 'function') updateSnapButtonVisibility();
+  if (typeof renderDynamicQr === 'function') renderDynamicQr();
   document.getElementById('payModal').classList.add('open');
 }
 
@@ -3237,3 +3238,113 @@ function renderStaffCard() {
   renderCashierChip();
   setTimeout(() => { renderCashierChip(); openCashierLogin(false); }, 1500);
 })();
+
+// =========================================================================
+// v5.5 — QR DUITNOW DINAMIK ikut jumlah troli
+// Admin tampal kod QR DuitNow kedai sekali (teks payload dari QR bank).
+// App jana QR baharu dengan jumlah tepat setiap jualan — pelanggan imbas,
+// jumlah sudah terisi, tak boleh tersilap key-in.
+// Nota jujur: QR dinamik ini tidak sahkan duit masuk akaun secara automatik;
+// pengesahan bank sebenar perlu akaun merchant gateway. Snap resit kekal bukti.
+// =========================================================================
+function crc16ccitt(str) {
+  let crc = 0xFFFF;
+  for (let i = 0; i < str.length; i++) {
+    crc ^= str.charCodeAt(i) << 8;
+    for (let j = 0; j < 8; j++) crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) : (crc << 1);
+    crc &= 0xFFFF;
+  }
+  return crc.toString(16).toUpperCase().padStart(4, '0');
+}
+function parseEmvTlv(payload) {
+  const out = [];
+  let i = 0;
+  while (i + 4 <= payload.length) {
+    const tag = payload.slice(i, i + 2);
+    const len = parseInt(payload.slice(i + 2, i + 4), 10);
+    if (isNaN(len) || i + 4 + len > payload.length) return null;
+    out.push({ tag, value: payload.slice(i + 4, i + 4 + len) });
+    i += 4 + len;
+  }
+  return i === payload.length ? out : null;
+}
+function buildDynamicQrPayload(staticPayload, amount) {
+  const clean = String(staticPayload || '').trim();
+  const tlv = parseEmvTlv(clean);
+  if (!tlv || !tlv.some(t => t.tag === '00')) return '';
+  const amt = Number(amount).toFixed(2);
+  let parts = [];
+  let hasAmount = false;
+  tlv.forEach(t => {
+    if (t.tag === '63') return; // CRC dikira semula
+    if (t.tag === '01') { parts.push('010212'); return; } // dinamik
+    if (t.tag === '54') { parts.push('54' + String(amt.length).padStart(2, '0') + amt); hasAmount = true; return; }
+    parts.push(t.tag + String(t.value.length).padStart(2, '0') + t.value);
+  });
+  if (!hasAmount) {
+    // Sisip jumlah sebelum tag 58 (negara) jika ada, jika tidak di hujung
+    const amtPart = '54' + String(amt.length).padStart(2, '0') + amt;
+    const idx58 = parts.findIndex(p => p.startsWith('58'));
+    if (idx58 >= 0) parts.splice(idx58, 0, amtPart); else parts.push(amtPart);
+  }
+  const body = parts.join('') + '6304';
+  return body + crc16ccitt(body);
+}
+function dynamicQrImageUrl(amount) {
+  const payload = buildDynamicQrPayload(state.settings && state.settings.duitnowPayload, amount);
+  if (!payload) return '';
+  return 'https://api.qrserver.com/v1/create-qr-code/?size=560x560&margin=16&color=0c2d48&data=' + encodeURIComponent(payload);
+}
+function renderDynamicQr() {
+  const box = document.getElementById('dynamicQrBox');
+  if (!box) return;
+  const totalEl = document.getElementById('payModalTotal');
+  const amount = totalEl ? parseFloat(String(totalEl.textContent).replace(/[^0-9.]/g, '')) : 0;
+  const url = amount > 0 ? dynamicQrImageUrl(amount) : '';
+  if (!url) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  box.style.display = '';
+  box.innerHTML = '<div style="text-align:center;background:#f0f9ff;border:1px solid #bae6fd;border-radius:20px;padding:16px;margin:12px 0">' +
+    '<b style="color:#075985">📱 QR DuitNow — Jumlah Tepat RM ' + amount.toFixed(2) + '</b>' +
+    '<div style="background:#fff;border-radius:16px;padding:12px;margin:12px auto;max-width:250px"><img alt="QR DuitNow dinamik" style="width:100%;display:block" src="' + url + '"></div>' +
+    '<small style="color:var(--muted)">Pelanggan imbas, jumlah sudah terisi. Selepas bayar, snap resit sebagai bukti.</small></div>';
+}
+(function () {
+  // Kotak QR dalam modal bayaran, sebelum butang snap
+  const snapBtn = document.getElementById('snapReceiptBtn');
+  if (snapBtn && !document.getElementById('dynamicQrBox')) {
+    const box = document.createElement('div');
+    box.id = 'dynamicQrBox';
+    box.style.display = 'none';
+    snapBtn.parentNode.insertBefore(box, snapBtn);
+  }
+  // Kad tetapan QR dalam Master Admin
+  const masterView = document.getElementById('masterView');
+  if (masterView && !document.getElementById('duitnowCardHost')) {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = '<h3>📱 QR DuitNow Dinamik</h3>' +
+      '<p style="color:var(--muted);font-size:13px">Tampal teks kod QR DuitNow kedai anda sekali sahaja (dari app bank / merchant). Selepas itu setiap jualan QR ikut jumlah troli automatik.</p>' +
+      '<div id="duitnowCardHost"></div>';
+    masterView.appendChild(card);
+  }
+  renderDuitnowCard();
+})();
+function renderDuitnowCard() {
+  const host = document.getElementById('duitnowCardHost');
+  if (!host) return;
+  const cur = (state.settings && state.settings.duitnowPayload) || '';
+  host.innerHTML =
+    '<textarea id="duitnowPayloadInput" rows="3" placeholder="Tampal teks payload QR DuitNow di sini (bermula 000201...)" style="width:100%;border-radius:14px;border:1px solid #bae6fd;padding:12px">' + escHtml(cur) + '</textarea>' +
+    '<div class="owner-row" style="margin-top:10px"><button class="btn btn-success" id="duitnowSaveBtn">Simpan QR Kedai</button>' +
+    '<span id="duitnowStatus" style="font-size:12px;color:var(--muted)">' + (cur ? '✅ QR kedai sudah ditetapkan' : 'Belum ditetapkan') + '</span></div>';
+  document.getElementById('duitnowSaveBtn').addEventListener('click', () => {
+    const v = document.getElementById('duitnowPayloadInput').value.trim();
+    if (v && !buildDynamicQrPayload(v, 1)) { showToast('Teks QR tidak sah. Semak semula payload DuitNow.'); return; }
+    state.settings.duitnowPayload = v;
+    saveLocalState();
+    queuePost({ action: 'saveSettings', settings: { duitnowPayload: v } }, 'settings-duitnow');
+    if (typeof auditLog === 'function') auditLog('TETAP_QR_DUITNOW', v ? 'QR kedai ditetapkan' : 'QR kedai dibuang');
+    renderDuitnowCard();
+    showToast(v ? 'QR DuitNow dinamik aktif.' : 'QR DuitNow dibuang.');
+  });
+}
