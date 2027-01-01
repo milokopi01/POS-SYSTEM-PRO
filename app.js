@@ -5,7 +5,12 @@
    ========================================================================= */
 
 const urlParams = new URLSearchParams(window.location.search);
-const CURRENT_SHOP_ID = (urlParams.get('kedai') || 'DEMO01').trim().toUpperCase();
+// Link pendek /POS-SYSTEM-PRO/KOD-KEDAI — kod dibaca dari alamat, URL kekal pendek
+const _pathParts = window.location.pathname.split('/').filter(Boolean);
+const _pathCode = (_pathParts[_pathParts.length - 1] || '').toUpperCase();
+const PATH_SHOP_CODE = (_pathCode && _pathCode !== 'POS-SYSTEM-PRO' && _pathCode !== 'INDEX.HTML' && _pathCode !== 'PEMILIK')
+  ? _pathCode : '';
+const CURRENT_SHOP_ID = (urlParams.get('kedai') || PATH_SHOP_CODE || 'DEMO01').trim().toUpperCase();
 const INITIAL_MODE = (urlParams.get('mod') || '').trim().toLowerCase();
 const STORAGE_KEY = 'UNIVERSAL_POS_3D_V3_' + CURRENT_SHOP_ID;
 const MASTER_ADMIN_PASS = '101010';
@@ -2762,8 +2767,8 @@ applyLayout(currentLayout, false);
 // Pemilik: ?pemilik=1 · Pengguna: ?kedai=KOD (fungsi asas kekal, terkunci)
 // =========================================================================
 const _params47 = new URLSearchParams(location.search);
-const IS_OWNER_LINK = _params47.get('pemilik') === '1';
-const IS_USER_LINK = !!_params47.get('kedai') && !IS_OWNER_LINK;
+const IS_OWNER_LINK = _params47.get('pemilik') === '1' || _pathCode === 'PEMILIK';
+const IS_USER_LINK = (!!_params47.get('kedai') || !!PATH_SHOP_CODE) && !IS_OWNER_LINK;
 
 function shopUserLink(code) {
   return location.origin + location.pathname + '?kedai=' + encodeURIComponent(code);

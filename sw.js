@@ -1,5 +1,5 @@
-const CACHE_NAME = 'universal-pos-link-pendek-v5-0';
-const ASSETS = ['./', './index.html', './style.css?v=5.0', './app.js?v=5.0', './manifest.json'];
+const CACHE_NAME = 'universal-pos-url-pendek-v5-1';
+const ASSETS = ['./', './index.html', './style.css?v=5.1', './app.js?v=5.1', './manifest.json'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(ASSETS)));

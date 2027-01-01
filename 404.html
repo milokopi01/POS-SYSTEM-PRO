@@ -3,20 +3,12 @@
 <head>
 <meta charset="utf-8">
 <title>POS-SYSTEM-PRO</title>
+<base href="/POS-SYSTEM-PRO/">
 <script>
-// Link pendek setiap kedai: /POS-SYSTEM-PRO/KOD-KEDAI -> app kedai itu
-(function () {
-  var parts = location.pathname.split('/').filter(Boolean);
-  var code = (parts[parts.length - 1] || '').toUpperCase();
-  var base = '/' + (parts[0] || 'POS-SYSTEM-PRO') + '/';
-  if (code && code !== 'PEMILIK') {
-    location.replace(base + '?kedai=' + encodeURIComponent(code));
-  } else if (code === 'PEMILIK') {
-    location.replace(base + '?pemilik=1');
-  } else {
-    location.replace(base);
-  }
-})();
+// Muat app terus di alamat pendek ini — URL tidak bertukar jadi ?kedai=
+fetch('/POS-SYSTEM-PRO/index.html').then(function(r){return r.text();}).then(function(html){
+  document.open(); document.write(html); document.close();
+});
 </script>
 </head>
 <body></body>
