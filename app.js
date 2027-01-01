@@ -1068,6 +1068,11 @@ async function completeSale(paymentProof) {
   activeTable = null;
   cart = [];
   document.getElementById('discountInput').value = 0;
+  const lp = document.getElementById('loyaltyPhone');
+  if (lp && lp.value.trim() && typeof addLoyaltyPoints === 'function') {
+    const bal = addLoyaltyPoints(lp.value, receipt.total);
+    showToast('Mata kesetiaan pelanggan: ' + bal);
+  }
   renderCart();
   renderProducts();
   showToast(`Transaksi ${receipt.receiptNo} selesai!`);
@@ -3718,4 +3723,106 @@ function renderStockCard() {
     view.appendChild(card);
   }
   renderStockCard();
+})();
+
+// =========================================================================
+// v6.0 — PROMOSI + KESETIAAN PELANGGAN
+// Kod promosi peratus/RM, mata kesetiaan ikut nombor telefon pelanggan:
+// RM1 belanja = 1 mata, 100 mata = RM1 diskaun tebus.
+// =========================================================================
+function promoList() { return (state.settings && state.settings.promos) || []; }
+function loyaltyMap() { return (state.settings && state.settings.loyalty) || {}; }
+function applyPromoCode(code) {
+  const promo = promoList().find(p => p.code.toUpperCase() === String(code || '').trim().toUpperCase() && p.active !== false);
+  if (!promo) { showToast('Kod promosi tidak sah atau tamat.'); return null; }
+  const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
+  const disc = promo.type === 'percent' ? subtotal * Number(promo.value) / 100 : Number(promo.value);
+  document.getElementById('discountInput').value = Math.min(subtotal, disc).toFixed(2);
+  renderCart();
+  if (typeof auditLog === 'function') auditLog('PROMOSI', promo.code, disc);
+  showToast('Promosi ' + promo.code + ' dipakai: diskaun RM' + Math.min(subtotal, disc).toFixed(2));
+  return promo;
+}
+function loyaltyPoints(phone) { return Number(loyaltyMap()[String(phone || '').replace(/\D/g, '')]) || 0; }
+function addLoyaltyPoints(phone, amount) {
+  const key = String(phone || '').replace(/\D/g, '');
+  if (!key) return 0;
+  const map = Object.assign({}, loyaltyMap());
+  map[key] = (Number(map[key]) || 0) + Math.floor(Number(amount) || 0);
+  state.settings.loyalty = map;
+  saveLocalState();
+  queuePost({ action: 'saveSettings', settings: { loyalty: map } }, 'settings-loyalty');
+  return map[key];
+}
+function redeemLoyalty(phone) {
+  const pts = loyaltyPoints(phone);
+  const rm = Math.floor(pts / 100);
+  if (rm < 1) { showToast('Mata belum cukup. Baki ' + pts + ' mata (100 mata = RM1).'); return 0; }
+  const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
+  const use = Math.min(rm, subtotal);
+  document.getElementById('discountInput').value = use.toFixed(2);
+  const map = Object.assign({}, loyaltyMap());
+  map[String(phone).replace(/\D/g, '')] = pts - Math.round(use * 100);
+  state.settings.loyalty = map;
+  saveLocalState();
+  queuePost({ action: 'saveSettings', settings: { loyalty: map } }, 'settings-loyalty');
+  renderCart();
+  showToast('Tebus ' + Math.round(use * 100) + ' mata = diskaun RM' + use.toFixed(2));
+  return use;
+}
+function renderPromoCard() {
+  const host = document.getElementById('promoCardHost');
+  if (!host) return;
+  host.innerHTML =
+    '<div class="owner-row"><input id="promoCode" placeholder="Kod (cth RAYA10)" style="flex:1">' +
+    '<select id="promoType"><option value="percent">Peratus %</option><option value="amount">RM tetap</option></select>' +
+    '<input id="promoValue" type="number" placeholder="Nilai" style="flex:1">' +
+    '<button class="btn btn-success" id="promoAddBtn">Tambah Promosi</button></div>' +
+    promoList().map((p, i) => '<div class="owner-row" style="align-items:center;margin:5px 0"><span style="flex:1">🏷️ <b>' + escHtml(p.code) + '</b> — ' +
+      (p.type === 'percent' ? p.value + '%' : 'RM' + Number(p.value).toFixed(2)) + '</span>' +
+      '<button class="btn btn-outline" data-promo-del="' + i + '">Padam</button></div>').join('') +
+    '<p style="font-size:12px;color:var(--muted)">Juruwang guna kod di troli Jualan. Kesetiaan: RM1 = 1 mata, 100 mata = RM1. Pelanggan berdaftar: ' + Object.keys(loyaltyMap()).length + '</p>';
+  document.getElementById('promoAddBtn').addEventListener('click', () => {
+    const code = document.getElementById('promoCode').value.trim().toUpperCase();
+    const type = document.getElementById('promoType').value;
+    const value = Number(document.getElementById('promoValue').value);
+    if (!code || !value) return showToast('Isi kod dan nilai promosi.');
+    state.settings.promos = promoList().filter(p => p.code !== code).concat([{ code, type, value, active: true }]);
+    saveLocalState();
+    queuePost({ action: 'saveSettings', settings: { promos: state.settings.promos } }, 'settings-promos');
+    renderPromoCard();
+    showToast('Promosi ' + code + ' disimpan.');
+  });
+  host.querySelectorAll('[data-promo-del]').forEach(b => b.addEventListener('click', () => {
+    state.settings.promos = promoList().filter((_, i) => i !== Number(b.dataset.promoDel));
+    saveLocalState();
+    queuePost({ action: 'saveSettings', settings: { promos: state.settings.promos } }, 'settings-promos');
+    renderPromoCard();
+  }));
+}
+(function () {
+  const masterView = document.getElementById('masterView');
+  if (masterView && !document.getElementById('promoCardHost')) {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = '<h3>🏷️ Promosi & Kesetiaan Pelanggan</h3><div id="promoCardHost"></div>';
+    masterView.appendChild(card);
+  }
+  renderPromoCard();
+  const discountInput = document.getElementById('discountInput');
+  if (discountInput && !document.getElementById('promoUseRow')) {
+    const row = document.createElement('div');
+    row.id = 'promoUseRow';
+    row.className = 'owner-row';
+    row.style.marginTop = '8px';
+    row.innerHTML = '<input id="promoUseCode" placeholder="Kod promosi" style="flex:1">' +
+      '<button class="btn btn-outline" id="promoUseBtn">Pakai Kod</button>' +
+      '<input id="loyaltyPhone" placeholder="Telefon pelanggan" style="flex:1">' +
+      '<button class="btn btn-outline" id="loyaltyRedeemBtn">Tebus Mata</button>';
+    discountInput.closest('.card,section,div').appendChild(row);
+    document.getElementById('promoUseBtn').addEventListener('click', () =>
+      applyPromoCode(document.getElementById('promoUseCode').value));
+    document.getElementById('loyaltyRedeemBtn').addEventListener('click', () =>
+      redeemLoyalty(document.getElementById('loyaltyPhone').value));
+  }
 })();

@@ -24,7 +24,7 @@ const DB_SCHEMAS = {
     'status', 'expiryDate', 'ownerPassword', 'paperSize', 'taxRate',
     'serviceRate', 'tableCount', 'receiptFooter', 'qrImage', 'isSetupDone', 'createdAt',
     'regNo', 'shopEmail', 'bankName', 'bankAccount', 'bankHolder',
-    'invoicePrefix', 'paymentTermsDays', 'signatoryName', 'signatoryTitle', 'navHidden', 'folderId', 'spreadsheetId', 'staffJson', 'duitnowPayload', 'tinNo', 'msicCode', 'shopToken', 'suppliersJson'
+    'invoicePrefix', 'paymentTermsDays', 'signatoryName', 'signatoryTitle', 'navHidden', 'folderId', 'spreadsheetId', 'staffJson', 'duitnowPayload', 'tinNo', 'msicCode', 'shopToken', 'suppliersJson', 'promosJson', 'loyaltyJson'
   ],
   'Products': [
     'shopId', 'id', 'barcode', 'name', 'category', 'costPrice', 'price', 'stock', 'minStock', 'icon'
@@ -496,6 +496,8 @@ function handleGetShopData(shopId) {
       tinNo: shop.tinNo || '',
       msicCode: shop.msicCode || '',
       suppliers: safeJsonParse(shop.suppliersJson, []),
+      promos: safeJsonParse(shop.promosJson, []),
+      loyalty: safeJsonParse(shop.loyaltyJson, {}),
       isSetupDone: shop.isSetupDone === true || String(shop.isSetupDone).toUpperCase() === 'TRUE'
     },
     products: products,
@@ -641,6 +643,8 @@ function handleSaveSettings(shopId, s) {
   if (s.tinNo !== undefined) sh.getRange(row, 32).setValue(s.tinNo);
   if (s.msicCode !== undefined) sh.getRange(row, 33).setValue(s.msicCode);
   if (s.suppliers !== undefined) sh.getRange(row, 35).setValue(JSON.stringify(s.suppliers || []));
+  if (s.promos !== undefined) sh.getRange(row, 36).setValue(JSON.stringify(s.promos || []));
+  if (s.loyalty !== undefined) sh.getRange(row, 37).setValue(JSON.stringify(s.loyalty || {}));
 
   return { ok: true };
 }
