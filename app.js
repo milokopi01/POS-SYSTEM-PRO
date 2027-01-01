@@ -4342,3 +4342,16 @@ function printAuditPdf() {
 .cat-bar button,.cat-bar .chip{background:rgba(2,6,23,.85)!important;color:#bae6fd!important;border:1px solid rgba(56,189,248,.4)!important}
 .cat-bar button.active{background:linear-gradient(135deg,#0284c7,#7c3aed)!important;color:#fff!important}
 `;document.head.appendChild(st);})();
+// v7.3.2 — kekalkan gelap neon lawan tema lama yang timpa kemudian
+(function(){
+  function apply(){
+    let st=document.getElementById('designBNeonForce');
+    if(!st){st=document.createElement('style');st.id='designBNeonForce';document.head.appendChild(st);}
+    st.textContent=`body .cat-bar,body .search-box,body .cart-context-bar,body .panel-header,body .tables-header,body .cart-list,body .cart-actions,body .cart-header,body .topbar{background:rgba(15,23,42,.92)!important;border-color:rgba(56,189,248,.4)!important;color:#e2e8f0!important}
+    body .cat-bar *,body .cart-context-bar *,body .panel-header *{color:#e2e8f0!important}
+    body .cat-bar button{background:rgba(2,6,23,.9)!important;color:#bae6fd!important;border:1px solid rgba(56,189,248,.45)!important}
+    body .cat-bar button.active{background:linear-gradient(135deg,#0284c7,#7c3aed)!important;color:#fff!important}`;
+    document.head.appendChild(st);
+  }
+  apply(); setInterval(apply,1200);
+})();
