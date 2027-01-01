@@ -395,9 +395,9 @@ function playBeep(freq = 880, duration = 0.07) {
 function showToast(msg) {
   const t = document.getElementById('toast');
   t.textContent = msg;
-  t.classList.add('show');
+  t.classList.add('open');
   clearTimeout(window._toastTimer);
-  window._toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
+  window._toastTimer = setTimeout(() => t.classList.remove('open'), 2800);
 }
 
 function formatRM(num) {
@@ -4048,4 +4048,36 @@ async function renderBackupCard() {
     };
     new MutationObserver(refresh).observe(listEl, { childList: true });
   }
+})();
+
+// v6.9 — PELBAGAI: barang tiada dalam katalog, isi nama + harga terus ke troli
+(function(){
+  function ensureCard(){
+    var grid=document.getElementById('productGrid'); if(!grid||document.getElementById('pelbagaiCard'))return;
+    var d=document.createElement('div'); d.className='product-card pelbagai-card'; d.id='pelbagaiCard';
+    d.innerHTML='<div class="product-emoji">🧺</div><div class="product-name">Pelbagai</div><div class="product-meta"><span class="product-price">Isi nama &amp; harga</span></div>';
+    d.addEventListener('click',openPelbagai); grid.insertBefore(d,grid.firstChild);
+  }
+  function openPelbagai(){
+    var m=document.getElementById('pelbagaiModal');
+    if(!m){ m=document.createElement('div'); m.id='pelbagaiModal'; m.className='modal-backdrop'; m.style.zIndex='1500';
+      m.innerHTML='<div class="modal-card" style="max-width:420px"><h3 style="margin:0 0 6px">🧺 Pelbagai</h3><p style="color:var(--muted);font-size:13px;margin:0 0 14px">Barang tiada dalam katalog — isi nama dan harga, terus masuk troli dan bayar seperti biasa.</p><label>Nama barang</label><input id="pelbagaiNama" class="form-control" placeholder="cth: Kuih lapis" style="margin:6px 0 12px"><label>Harga (RM)</label><input id="pelbagaiHarga" class="form-control" type="number" min="0" step="0.01" inputmode="decimal" placeholder="cth: 2.50" style="margin:6px 0 12px"><label>Kuantiti</label><input id="pelbagaiQty" class="form-control" type="number" min="1" step="1" value="1" style="margin:6px 0 16px"><div style="display:flex;gap:10px"><button class="btn btn-outline" id="pelbagaiBatal" style="flex:1">Batal</button><button class="btn btn-primary" id="pelbagaiMasuk" style="flex:2">➕ Masuk Troli</button></div></div>';
+      document.body.appendChild(m);
+      m.querySelector('#pelbagaiBatal').addEventListener('click',function(){m.classList.remove('open');});
+      m.addEventListener('click',function(e){if(e.target===m)m.classList.remove('open');});
+      m.querySelector('#pelbagaiMasuk').addEventListener('click',function(){
+        var nama=m.querySelector('#pelbagaiNama').value.trim()||'Pelbagai';
+        var harga=parseFloat(m.querySelector('#pelbagaiHarga').value);
+        var qty=Math.max(1,parseInt(m.querySelector('#pelbagaiQty').value)||1);
+        if(!(harga>0)){showToast('Isi harga dahulu.');m.querySelector('#pelbagaiHarga').focus();return;}
+        cart.push({id:'PELBAGAI-'+Date.now(),name:nama,costPrice:0,price:harga,qty:qty,note:'Pelbagai'});
+        playBeep(940,0.06); renderCart(); m.classList.remove('open');
+        showToast(nama+' '+formatRM(harga)+' masuk troli. Terus bayar seperti biasa.');
+      });
+    }
+    m.querySelector('#pelbagaiNama').value=''; m.querySelector('#pelbagaiHarga').value=''; m.querySelector('#pelbagaiQty').value='1';
+    m.classList.add('open'); setTimeout(function(){m.querySelector('#pelbagaiNama').focus();},80);
+  }
+  var grid=document.getElementById('productGrid');
+  if(grid){ new MutationObserver(ensureCard).observe(grid,{childList:true}); ensureCard(); }
 })();
